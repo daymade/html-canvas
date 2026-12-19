@@ -52,3 +52,15 @@ test('descriptions allow comparisons and ignore markup inside unrelated elements
   assert.equal(frame.title, 'Buy & sell');
   assert.equal(frame.width, 1280);
 });
+
+test('read feedback in a returned HTML snapshot without launching the viewer', async () => {
+  const { buildPortable, readPortable } = await import('../lib/portable.mjs');
+  const frame = parseFrame('sample.html', '<button>▶</button>');
+  frame.status = 'adopt';
+  frame.notes.push({ id: 'p1', x: 0, y: 1, text: 'keep </script> & $&' });
+  const board = { name: 'Demo', revision: '3', frames: [frame] };
+  const page = await buildPortable(board);
+  assert.deepEqual(readPortable(page), board);
+  assert.throws(() => readPortable(frame.html), /exported/);
+  assert.throws(() => readPortable(page.replace('"adopt"', '"unknown"')), /Invalid review/);
+});
