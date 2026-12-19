@@ -8,7 +8,13 @@ Review working HTML prototypes side by side. Your coding agent writes files, you
 
 ## Try the sample board
 
-Use Node.js 22 or newer. No build or runtime dependencies.
+Use Node.js 22 or newer. The viewer needs no build and has no runtime dependencies.
+
+```sh
+npx --yes github:tt-a1i/html-canvas --demo
+```
+
+Or run it from source.
 
 ```sh
 git clone https://github.com/tt-a1i/html-canvas.git
@@ -19,6 +25,14 @@ npm run demo
 The demo opens a temporary copy of an original sidebar and twelve variations. Double-click a search variant, type `团队` to try the filter, then return to the canvas. Pick your favorite search field and selection style separately. Restarting the demo gives you a fresh copy.
 
 Scroll to zoom, drag the background to pan, or click a group heading to focus it. Double-click a prototype or use **逐张看** to interact, move between versions and record a decision. Choose **批注**, click a point and save a comment. Press Esc or use **返回画布** to return. The viewer currently uses Simplified Chinese.
+
+### Take a canvas offline
+
+```sh
+node bin/html-canvas.mjs export --blank --out canvas.html
+```
+
+Open `canvas.html` in a browser and drop in one or more HTML files. The exported canvas runs without Node. **复制反馈** copies the board name, file names, decisions and pinned comments for a chat, leaving out the prototype source. **保存副本** downloads a complete, editable HTML file with your changes. The original file stays unchanged.
 
 ## Review your own prototypes
 
@@ -55,7 +69,7 @@ Use the parent’s path relative to the **board root**, including its extension.
 
 ## Work with a coding agent
 
-Give your agent the [HTML Canvas skill](skills/html-canvas/SKILL.md) or try these prompts.
+Give your agent the [HTML Canvas skill](skills/html-canvas/SKILL.md) or try these prompts. A chat without access to your files can use the review text from **复制反馈**.
 
 > Make three search fields for this sidebar. Save them under prototypes, keep the original, explain each trade-off, then open HTML Canvas for review.
 

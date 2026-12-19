@@ -289,6 +289,8 @@ body.is-placing .frame.is-placing .frame-view { cursor: crosshair; }
 .count-adopt .dot { background: var(--adopt); }
 .count-reject .dot { background: var(--reject); }
 .strip-mode {
+  border: 0;
+  line-height: 1.75;
   flex: none;
   padding: 1px 8px;
   border-radius: 999px;
@@ -471,16 +473,19 @@ body.is-placing .frame.is-placing .frame-view { cursor: crosshair; }
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  max-width: min(360px, calc(100vw - 40px));
-  padding: 26px 30px;
+  width: min(368px, calc(100vw - 34px));
+  max-height: calc(100dvh - 132px);
+  overflow: auto;
+  padding: 24px 32px 30px;
   text-align: center;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: var(--shadow);
 }
-.empty-title { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
-.empty-text { margin: 0 0 16px; font-size: 14.5px; line-height: 1.6; color: var(--muted); }
+.empty-art { width: 132px; margin-bottom: 12px; }
+.empty-title { margin: 0 0 9px; font-size: 19px; font-weight: 600; }
+.empty-text { margin: 0 auto 20px; max-width: 19em; text-wrap: balance; font-size: 14px; line-height: 1.6; color: var(--muted); }
 .btn {
   height: 30px;
   padding: 0 14px;
@@ -492,6 +497,13 @@ body.is-placing .frame.is-placing .frame-view { cursor: crosshair; }
   cursor: pointer;
 }
 .btn:hover { background: #f7f5f1; }
+#empty-import { height: 37px; padding-inline: 20px; font-size: 14px; color: white; background: var(--ink); border: none; }
+#empty-import:hover { background: #393735; }
+@media (max-height: 446px) {
+  .empty { padding: 13px; }
+  .empty-art { display: none; }
+  .empty-text { margin-bottom: 9px; }
+}
 
 .drop {
   position: fixed;
@@ -541,7 +553,7 @@ body.is-panning .stage, body.is-panning .frame { cursor: grab; }
 #viewer-title { font-weight:600; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 #viewer-size, #viewer kbd { font-size:12px; color:var(--muted); }
 #viewer kbd { padding:2px 4px; border:1px solid var(--line); border-radius:4px; }
-.is-viewing :is(#review-start,.strip,.toolbar,.minimap,.heads,.wires,.help,.frame:not(.is-live),.pins,.frame-bar,.frame-desc) { visibility:hidden; }
+.is-viewing :is(#review-tools,.strip,.toolbar,.minimap,.heads,.wires,.help,.frame:not(.is-live),.pins,.frame-bar,.frame-desc) { visibility:hidden; }
 .is-viewing .frame.is-live { background:transparent; border-color:transparent; box-shadow:none; }
 .is-viewing .frame-view { border-radius:6px; box-shadow:0 3px 20px #26231b18,0 0 0 1px #26231b16; cursor:auto; }
 .is-viewing .frame-view::after { display:none; }
@@ -551,7 +563,7 @@ body.is-panning .stage, body.is-panning .frame { cursor: grab; }
 
 
 /* Notes and conflict controls stay legible at every zoom level. */
-#note-editor, #conflict {
+#note-editor, dialog {
   width:min(300px, calc(100vw - 24px)); border:1px solid var(--line);
   border-radius:14px; padding:12px; background:white; color:var(--ink);
   box-shadow:0 6px 36px #3323191d, 0 2px 5px #33231908;
@@ -562,7 +574,7 @@ body.is-panning .stage, body.is-panning .frame { cursor: grab; }
   line-height:1.65; font:14px/1.65 var(--font); color:#5b1c39; min-height:74px;
 }
 #note-input::placeholder { color:#ad6d85; }
-.is-editing :is(#viewer,#review-start,.toolbar,.minimap,.frame-actions,.note,.pin,.head) { pointer-events:none; }
+.is-editing :is(#viewer,#review-tools,.strip-mode,.toolbar,.minimap,.frame-actions,.note,.pin,.head) { pointer-events:none; }
 .dialog-actions { display:flex; justify-content:flex-end; gap:8px; }
 .dialog-actions button {
   border:0; background:none; font-size:13px; color:var(--ink-2); padding:7px 12px;
@@ -571,16 +583,29 @@ body.is-panning .stage, body.is-panning .frame { cursor: grab; }
 .dialog-actions button:hover { background:#0001; }
 .dialog-actions button:last-child { background:var(--ink); color:white; }
 #note-save { background:#92365a; }
-#conflict { width:min(410px,calc(100vw - 24px)); padding:22px; }
-#conflict h2 { font-size:17px; margin:0; }
-#conflict p { margin:12px 0 22px; line-height:1.65; color:var(--ink-2); }
-#conflict::backdrop { background:#231f1938; backdrop-filter:blur(3px); }
+dialog { width:min(410px,calc(100vw - 24px)); padding:22px; }
+dialog h2 { font-size:17px; margin:0; }
+dialog p { margin:12px 0 22px; line-height:1.65; color:var(--ink-2); }
+dialog::backdrop { background:#231f1938; backdrop-filter:blur(3px); }
 
-#review-start {
-  position: fixed; top: 14px; right: 14px; background: var(--ink);
+#feedback-text {
+  min-height: 100px; max-height: 45dvh; width: 100%; padding: 10px; resize: vertical;
+  font: 13px/1.6 var(--font); color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; margin-bottom: 14px;
+}
+#review-tools { display: flex; gap: 8px; position: fixed; top: 14px; right: 14px; }
+#review-tools button {
+  background: var(--ink);
   border: 0; color: white; font-size: 13px; border-radius: 11px;
   box-shadow: var(--shadow); height: 38px; padding: 0 14px; cursor: pointer;
 }
+#review-tools #copy-feedback {
+  display: flex; align-items: center; gap: 6px; background: white;
+  border: 1px solid var(--line); color: var(--ink-2); padding-inline: 11px;
+}
+#copy-feedback svg { width: 16px; height: 16px; }
+#review-tools #copy-feedback:hover { background: #fbfaf8; }
+.strip { max-width: calc(100vw - 236px); }
 #review-start:hover { background: #3b3936; }
 #viewer-nav, #viewer-actions { display: flex; align-items: center; gap: 3px; }
 #viewer-nav button, #viewer-actions button {
@@ -604,8 +629,17 @@ body.is-panning .stage, body.is-panning .frame { cursor: grab; }
   #viewer-size, #viewer kbd { display: none; }
   #viewer-actions { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 4px; }
   #viewer-actions button { flex: 1; height: 36px; }
-  .strip { max-width: calc(100vw - 116px); }
+  .strip { max-width: calc(100vw - 168px); }
+  #copy-feedback span { display: none; }
+  #review-tools #copy-feedback { width: 34px; padding: 0; justify-content: center; }
+  #review-tools button { height: 34px; }
   .strip-name { min-width: 0; }
-  #review-start { height: 34px; }
+  .strip-counts { display: none; }
 }
-@media(max-width: 375px) { .strip-mode { display: none; } }
+.strip-mode:not(:disabled) { background: var(--violet-soft); color: #5642b8; cursor: pointer; }
+.strip-mode:not(:disabled):hover { background: #e1dcff; }
+@media(max-width: 366px) {
+  .strip { gap: 5px; padding-right: 6px; }
+  .strip-mode { padding-inline: 5px; }
+  .strip-icon { display: none; }
+}

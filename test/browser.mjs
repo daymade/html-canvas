@@ -321,3 +321,68 @@ test('small-screen review lets a reader choose a version and return a pinned com
   assert.equal(choice.notes[0].text, '手机上把搜索按钮放大');
   await phone.close();
 });
+
+test('an offline blank board accepts files and returns plain feedback even without clipboard access', async t => {
+  const { page, dir } = await openBoard(t);
+  const file = join(dir, 'blank.html');
+  await page.locator('#empty-import').waitFor();
+  await exportPage(page, file);
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  assert.equal(await page.locator('#minimap').isVisible(), false);
+  const opened = page.waitForEvent('filechooser');
+  await page.locator('#empty-import').click();
+  const input = await opened;
+  await input.setFiles(['A.html', 'B.html'].map(name => ({
+    name, mimeType: 'text/html', buffer: Buffer.from('<title>Internal title</title><p>Do not copy this</p>')
+  })));
+  await visibleFrames(page, 2);
+  await page.locator('.chip-adopt').first().click();
+  await page.locator('.chip-note').first().click();
+  await page.locator('.frame-view').first().click();
+  await page.fill('#note-input', '让标题更明显');
+  await page.click('#note-save');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async text => { window.__copied = text; } }
+    });
+  });
+  await page.click('#copy-feedback');
+  const text = await page.evaluate(() => window.__copied);
+  assert.match(text, /采纳 · A.html/);
+  assert.match(text, /保留 · B.html/);
+  assert.match(text, /从左 50%，从上 50%.*让标题更明显/);
+  assert.doesNotMatch(text, /Internal title|Do not copy/);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error('blocked'); };
+  });
+  await page.click('#copy-feedback');
+  await page.locator('#feedback-dialog').waitFor();
+  assert.equal(await page.inputValue('#feedback-text'), text);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#strip-mode').isEnabled());
+  const download = page.waitForEvent('download');
+  await page.click('#strip-mode');
+  const output = join(dir, 'returned.html');
+  await (await download).saveAs(output);
+  assert.equal(readPortable(await readFile(output, 'utf8')).frames[0].notes[0].text, '让标题更明显');
+  assert.ok(await page.locator('#strip-mode').isDisabled());
+});
+
+test('a new file inserted before the active page leaves the prototype centered and interactive', async t => {
+  const { page, root } = await openBoard(t);
+  await writeFile(join(root, 'B.html'), '<input aria-label="Name">');
+  await visibleFrames(page, 1);
+  await page.locator('#review-start').click();
+  const preview = page.locator('.is-live iframe');
+  const field = preview.contentFrame().getByLabel('Name');
+  await field.fill('keep me');
+  await writeFile(join(root, 'A.html'), '<title>A</title>');
+  await page.waitForFunction(() => document.querySelectorAll('iframe').length === 2);
+  const box = await preview.boundingBox();
+  assert.ok(Math.abs(box.x + box.width / 2 - 720) < 4, 'the camera followed the existing selection');
+  assert.equal(await field.inputValue(), 'keep me');
+  await rm(join(root, 'B.html'));
+  await page.locator('#viewer').waitFor({ state: 'hidden' });
+  await visibleFrames(page, 1);
+});

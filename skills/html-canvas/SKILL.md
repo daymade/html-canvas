@@ -30,4 +30,6 @@ Run `html-canvas feedback ./prototypes` to read the latest decisions, or read th
 
 Use the chosen version as the parent of the next iteration, make the requested changes in a new file, and verify it appears on the board. Keep a rejected version for comparison. When a decision is ambiguous, identify the specific choice the user still needs to make.
 
+For a user who wants to drop their own prototypes into an empty offline canvas, run `html-canvas export --blank --out canvas.html`. Share the resulting file. The viewer’s **复制反馈** button copies paths, decisions and pinned comments as text, useful when the agent cannot access the directory. **保存副本** downloads the entire updated board.
+
 An exported HTML is a separate snapshot containing the prototypes and comments. Offline edits travel with a new export. Use `html-canvas feedback review.html` on the returned file to read those decisions without running the viewer or modifying the live board.

@@ -15,6 +15,7 @@ const help = `HTML Canvas — review local HTML prototypes
   html-canvas --demo [--no-open]                 Open an editable sample in a temporary folder
   html-canvas feedback [folder | snapshot.html]  Print Markdown for a coding agent
   html-canvas export [folder] --out review.html  Save a new standalone review
+  html-canvas export --blank --out canvas.html  Make an empty, portable canvas
   html-canvas --help | --version`;
 
 function options(args) {
@@ -28,12 +29,14 @@ function options(args) {
       const port = args.shift();
       if (!/^\d+$/.test(port) || Number(port) > 65535) throw new Error('Expected a port from 0 to 65535.');
       opts.port = Number(port);
-    } else if (action === 'export' && flag === '--out') {
+    } else if (action === 'export' && flag === '--blank') opts.blank = true;
+    else if (action === 'export' && flag === '--out') {
       opts.output = args.shift();
       if (!/\.html?$/i.test(opts.output || '')) throw new Error('Specify an HTML file after --out.');
     } else if (flag.startsWith('-') || opts.folder) throw new Error('Unexpected argument ' + flag);
     else opts.folder = flag;
   }
+  if (opts.blank && opts.folder) throw new Error('Use --blank or a folder, one at a time.');
   if (opts.demo && opts.folder) throw new Error('Use --demo or a folder, one at a time.');
   if (action === 'export' && !opts.output) throw new Error('Specify --out review.html');
   return opts;
@@ -62,7 +65,8 @@ async function main(args) {
     return process.stdout.write(feedback(board));
   }
   if (opts.action === 'export') {
-    const page = await buildPortable(await createStore(root).read());
+    const board = opts.blank ? { name: '原型画布', revision: '', frames: [] } : await createStore(root).read();
+    const page = await buildPortable(board);
     await writeFile(opts.output, page, { flag: 'wx' });
     return console.log(resolve(opts.output));
   }

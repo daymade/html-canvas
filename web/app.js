@@ -481,6 +481,20 @@
     return { dirty, mark, flush, isBusy: () => blocked || dirty.size > 0 || running !== null };
   }
 
+  // A pasteable review should identify the files, never include their code.
+  function reviewText(board) {
+    const labels = { adopt: '采纳', reject: '弃用', keep: '保留' };
+    const lines = [board.name + ' · 评审反馈'];
+    for (const frame of board.frames) {
+      lines.push(labels[frame.status] + ' · ' + frame.id);
+      for (const note of frame.notes) {
+        const x = Math.round(note.x * 100), y = Math.round(note.y * 100);
+        lines.push('  - 从左 ' + x + '%，从上 ' + y + '%　' + note.text.replace(/\r?\n/g, '\n    '));
+      }
+    }
+    return lines.join('\n');
+  }
+
   /* ============================== test surface ============================== */
 
   if (typeof document === 'undefined') {
@@ -489,7 +503,7 @@
       splitGroup: splitGroup, fitCamera: fitCamera, bestFit: bestFit, zoomAt: zoomAt,
       placeNote: placeNote, normalizeFrame: normalizeFrame,
       escapeForScript: escapeForScript, serializeStandalone: serializeStandalone,
-      createSaver: createSaver, newNoteId: newNoteId,
+      createSaver: createSaver, newNoteId: newNoteId, reviewText: reviewText,
       constants: {
         PAD: PAD, GUTTER: GUTTER, ITEM_GAP: ITEM_GAP, ROW_GAP: ROW_GAP, BAR_H: BAR_H,
         DESC_H: DESC_H, DISPLAY_MAX_W: DISPLAY_MAX_W, DISPLAY_MAX_H: DISPLAY_MAX_H,
@@ -529,6 +543,7 @@
     selected: null,
     conn: 'online',
     editing: null,
+    unexported: false,
     error: null,
     spaceDown: false
   };
@@ -714,7 +729,8 @@
     state.error = null;
     relayout();
     scheduleRender();
-    if (state.autoFit && !state.interacting) fitAll();
+    if (state.interacting) frameCamera(state.interacting);
+    else if (state.autoFit) fitAll();
   }
 
   function relayout() {
@@ -726,8 +742,10 @@
   }
 
   function commit(id, patch) {
-    if (STANDALONE) return;
-    saver.mark(id, patch);
+    if (STANDALONE) {
+      state.unexported = true;
+      renderMode();
+    } else saver.mark(id, patch);
   }
 
   /* -------------------------------- rendering ------------------------------- */
@@ -768,8 +786,10 @@
   function renderMode() {
     var chip = $('strip-mode');
     var text = '';
-    if (STANDALONE) text = '离线 · 修改需导出';
-    else if (state.conn === 'offline') text = '连接中断 · 重试中';
+    if (STANDALONE) text = state.unexported ? '保存副本 ↓' : '离线';
+    chip.disabled = !state.unexported;
+    chip.title = STANDALONE ? '离线编辑后，请导出新文件保存修改' : '';
+    if (!STANDALONE && state.conn === 'offline') text = '连接中断 · 重试中';
     chip.textContent = text;
     chip.hidden = text === '';
   }
@@ -915,7 +935,7 @@
       frameEls.delete(id);
     });
     if (state.interacting && !frameEls.has(state.interacting)) setInteracting(null);
-    if (state.placing && !frameEls.has(state.placing)) state.placing = null;
+    if (state.placing && !frameEls.has(state.placing)) endPlacing();
     mountVisible();
   }
 
@@ -1098,6 +1118,7 @@
 
   function beginPlacing(frameId) {
     if (state.placing === frameId) { endPlacing(); return; }
+    if (find(frameId)?.notes.length >= 100) { toast('每个方案最多添加 100 条批注'); return; }
     state.placing = frameId;
     selectNote(null, null);
     renderViewer();
@@ -1141,7 +1162,7 @@
   }
 
   function renderViewer() {
-    $('review-start').hidden = !state.board.frames.length;
+    $('review-tools').hidden = !state.board.frames.length;
     const frame = find(state.interacting);
     if (!frame) return;
     const frames = orderedFrames();
@@ -1217,7 +1238,7 @@
 
   function chromeRects() {
     var out = [];
-    ['strip', 'toolbar', 'minimap'].forEach(function (id) {
+    ['strip', 'review-tools', 'toolbar', 'minimap'].forEach(function (id) {
       var node = $(id);
       if (!node) return;
       var r = node.getBoundingClientRect();
@@ -1235,6 +1256,7 @@
     state.camera.y -= L.minY * state.camera.scale;
     state.autoFit = true;
     applyCamera();
+    mountVisible();
     frameEls.forEach((rec, id) => { if (rec.notes.length) placeNotes(rec, boxOf(id)); });
   }
 
@@ -1319,6 +1341,9 @@
 
   function renderEmpty() {
     var box = $('empty');
+    $('minimap').hidden = !state.board.frames.length;
+    $('strip-counts').hidden = !state.board.frames.length;
+    box.querySelector('.empty-art').toggleAttribute('hidden', !!state.error);
     var title = $('empty-title'), text = $('empty-text');
     var retry = $('empty-retry'), importBtn = $('empty-import');
     if (state.error) {
@@ -1328,8 +1353,10 @@
       importBtn.hidden = true;
       box.hidden = false;
     } else if (!state.board.frames.length) {
-      title.textContent = '这个目录还没有 HTML 文件';
-      text.textContent = '把 .html 文件拖进来，或点击下方按钮导入。';
+      title.textContent = '把 HTML 原型拖到这里';
+      text.textContent = STANDALONE
+        ? '可以一次导入多个版本。评审后，复制反馈给 AI，或导出整张画布。'
+        : '也可以让 AI 把 HTML 写进这个目录，画布会自动更新。';
       retry.hidden = true;
       importBtn.hidden = false;
       box.hidden = false;
@@ -1398,6 +1425,7 @@
       frames.push(f);
       added++;
     });
+    if (added) state.unexported = true;
     state.board = Object.assign({}, state.board, { frames: frames });
     relayout();
     scheduleRender();
@@ -1408,6 +1436,21 @@
   function safeFileName(name) {
     var out = String(name || 'canvas').replace(/[\\/:*?"<>|]/g, '-').trim();
     return out || 'canvas';
+  }
+
+  async function copyFeedback() {
+    if (state.editing) return;
+    const text = reviewText(state.board);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('反馈已复制，可以粘贴给 AI');
+    } catch {
+      const field = $('feedback-text');
+      field.value = text;
+      $('feedback-dialog').showModal();
+      field.focus();
+      field.select();
+    }
   }
 
   function exportBoard() {
@@ -1435,7 +1478,9 @@
     a.click();
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-    toast('已导出包含当前修改的快照');
+    state.unexported = false;
+    renderMode();
+    toast('已请求下载，请保留导出的文件');
   }
 
   /* -------------------------------- pointers -------------------------------- */
@@ -1605,7 +1650,7 @@
 
   function onKeyDown(event) {
     var tag = event.target && event.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || $('conflict').open) return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || $('conflict').open || $('feedback-dialog').open) return;
     if (state.editing) { if (event.key === 'Escape') finishNote(false); return; }
     if (event.key === 'Escape') {
       if (state.placing) endPlacing();
@@ -1659,6 +1704,7 @@
       else if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); finishNote(true); }
     });
     $('conflict').addEventListener('cancel', event => event.preventDefault());
+    $('copy-feedback').addEventListener('click', copyFeedback);
     $('review-start').addEventListener('click', () => stepFrame(1));
     $('viewer-prev').addEventListener('click', () => stepFrame(-1));
     $('viewer-next').addEventListener('click', () => stepFrame(1));
@@ -1701,6 +1747,12 @@
     $('tool-reset').addEventListener('click', resetLayout);
     $('tool-import').addEventListener('click', function () { $('picker').click(); });
     $('tool-export').addEventListener('click', exportBoard);
+    $('strip-mode').addEventListener('click', exportBoard);
+    window.addEventListener('beforeunload', event => {
+      if (!state.unexported && !saver.isBusy() && !state.editing) return;
+      event.preventDefault();
+      event.returnValue = true;
+    });
     $('tool-help').addEventListener('click', function () {
       var pop = $('help');
       pop.hidden = !pop.hidden;
