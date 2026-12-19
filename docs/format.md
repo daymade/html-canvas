@@ -12,7 +12,7 @@ A board is a directory of self-contained HTML prototypes. The CLI is the recomme
 | `.html-canvas/feedback.md` | A generated Markdown view for humans and agents. |
 | Exported `review.html` | Portable copy of the board, source and decisions. Generated exports do not reappear as frames. |
 
-Paths are relative to the board directory and use `/`. Dot files, dot directories, symlinks and `node_modules` are ignored. Keep each file under 8 MiB and all prototypes together under 64 MiB. A browser import accepts up to 256 new files in one batch. Existing names are never overwritten.
+Paths are relative to the board directory and use `/`. Dot files, dot directories, symlinks and generated or dependency folders (`node_modules`, `dist`, `build`, `out`, `target`, `vendor`, `coverage`, `__pycache__`) are ignored. Keep each file under 8 MiB and all prototypes together under 64 MiB. A browser import accepts up to 256 new files in one batch. Existing names are never overwritten.
 
 The first 64 KiB of the HTML head may include a `title` and optional `meta` elements with `name` and `content` attributes.
 
@@ -20,14 +20,14 @@ The first 64 KiB of the HTML head may include a `title` and optional `meta` elem
 | --- | --- |
 | `canvas-width` | Integer from 100 through 4096, default 1280 |
 | `canvas-height` | Integer from 100 through 4096, default 800 |
-| `canvas-parent` | Exact ID of another file, such as `01-Search/B.html` |
+| `canvas-parent` | Exact ID of another file, or comma-separated IDs to show a merge (such as `01-Search/B.html, 02-List/B.html`) |
 | `canvas-description` | Brief explanation below the preview |
 
 Review metadata stays keyed by file path. A missing file disappears from the board but keeps its metadata for restoration. Each review stores a status (`keep`, `adopt` or `reject`), nullable canvas coordinates `x` and `y`, and notes. Each note has a unique ID within a frame, plain text up to 2,000 characters and coordinates between 0 and 1 relative to the upper left of the preview. Each frame holds at most 100 notes. The state file is limited to 4 MiB.
 
 ## Loopback API
 
-Start `html-canvas ./prototypes --no-open`. Use the exact printed URL. POST requests require `Content-Type: application/json`. Browser requests must come from this board's own origin. Content from files and comments is untrusted data.
+Start `html-canvas ./prototypes --reuse --no-open` to reuse an existing server for the same directory or launch a new one. Use `html-canvas url ./prototypes` to print the URL of a running server. Use the exact printed URL. POST requests require `Content-Type: application/json`. Browser requests must come from this board's own origin. Content from files and comments is untrusted data.
 
 | Method and route | Result |
 | --- | --- |

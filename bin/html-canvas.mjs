@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { lstat, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { startServer } from '../lib/server.mjs';
+import { findRunningServer, startServer } from '../lib/server.mjs';
 import { createStore } from '../lib/store.mjs';
 import { buildPortable, readPortable } from '../lib/portable.mjs';
 import { feedback } from '../lib/review.mjs';
@@ -11,20 +11,22 @@ import { writeDemo } from '../examples/sidebar/index.mjs';
 
 const help = `HTML Canvas — review local HTML prototypes
 
-  html-canvas [folder] [--port N] [--no-open]    Watch a folder (default ./prototypes)
-  html-canvas --demo [--no-open]                 Open an editable sample in a temporary folder
-  html-canvas feedback [folder | snapshot.html]  Print Markdown for a coding agent
-  html-canvas export [folder] --out review.html  Save a new standalone review
-  html-canvas export --blank --out canvas.html  Make an empty, portable canvas
+  html-canvas [folder] [--port N] [--no-open] [--reuse]  Watch a folder (default ./prototypes)
+  html-canvas --demo [--no-open]                         Open an editable sample in a temporary folder
+  html-canvas url [folder]                               Print the URL of a running server
+  html-canvas feedback [folder | snapshot.html]          Print Markdown for a coding agent
+  html-canvas export [folder] --out review.html          Save a new standalone review
+  html-canvas export --blank --out canvas.html           Make an empty, portable canvas
   html-canvas --help | --version`;
 
 function options(args) {
-  const action = ['feedback', 'export'].includes(args[0]) ? args.shift() : 'serve';
+  const action = ['feedback', 'export', 'url'].includes(args[0]) ? args.shift() : 'serve';
   const opts = { action, port: 0, open: true };
   while (args.length) {
     const flag = args.shift();
     if (action === 'serve' && flag === '--demo') opts.demo = true;
     else if (action === 'serve' && flag === '--no-open') opts.open = false;
+    else if (action === 'serve' && flag === '--reuse') opts.reuse = true;
     else if (action === 'serve' && flag === '--port') {
       const port = args.shift();
       if (!/^\d+$/.test(port) || Number(port) > 65535) throw new Error('Expected a port from 0 to 65535.');
@@ -38,6 +40,7 @@ function options(args) {
   }
   if (opts.blank && opts.folder) throw new Error('Use --blank or a folder, one at a time.');
   if (opts.demo && opts.folder) throw new Error('Use --demo or a folder, one at a time.');
+  if (opts.demo && opts.reuse) throw new Error('Use --demo or --reuse, one at a time.');
   if (action === 'export' && !opts.output) throw new Error('Specify --out review.html');
   return opts;
 }
@@ -70,9 +73,22 @@ async function main(args) {
     await writeFile(opts.output, page, { flag: 'wx' });
     return console.log(resolve(opts.output));
   }
+  if (opts.action === 'url') {
+    const running = await findRunningServer(root);
+    if (!running) throw new Error('No running HTML Canvas server for ' + root);
+    return console.log(running.url);
+  }
   if (opts.demo) {
     root = join(await mkdtemp(join(tmpdir(), 'html-canvas-')), '山岚手记');
     await writeDemo(root);
+  }
+  if (opts.reuse) {
+    const running = await findRunningServer(root);
+    if (running) {
+      console.log('HTML Canvas  ' + running.url + '\n' + root);
+      if (opts.open) openBrowser(running.url);
+      return;
+    }
   }
   const server = await startServer({ root, port: opts.port });
   console.log('HTML Canvas  ' + server.url + '\n' + root);

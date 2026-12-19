@@ -38,12 +38,32 @@
     { top: 62, right: 236, bottom: 56, left: 24 }, // clear of the minimap column
     { top: 62, right: 24, bottom: 170, left: 24 }  // clear of the minimap row
   ];
+  var MAX_FILE_BYTES = 8 * 1024 * 1024;
+  var MAX_BOARD_BYTES = 64 * 1024 * 1024;
   var STATUSES = ['adopt', 'reject', 'keep'];
 
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
   function num(v) { return Math.round(v * 100) / 100; }
   function compareText(a, b) {
     return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+  }
+  function parseParents(src) {
+    var raw = [];
+    if (src && Array.isArray(src.parents) && src.parents.length) {
+      raw = src.parents;
+    } else if (src && src.parent != null && src.parent !== '') {
+      raw = String(src.parent).split(/[,，]/);
+    }
+    var out = [];
+    var seen = new Set();
+    for (var i = 0; i < raw.length; i++) {
+      if (raw[i] == null) continue;
+      var id = String(raw[i]).trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    return out;
   }
 
   /* ================================= layout ================================= */
@@ -100,11 +120,112 @@
     return { bands: bands, height: Math.max(0, y - ROW_GAP - y0) };
   }
 
+  function layoutLaterColumns(items, startX, blockTop, blockHeight, bands) {
+    var byId = new Map();
+    items.forEach(function (it) { byId.set(it.id, it); });
+    var byDepth = new Map();
+    items.forEach(function (it) {
+      if (it.depth < 2) return;
+      if (!byDepth.has(it.depth)) byDepth.set(it.depth, []);
+      byDepth.get(it.depth).push(it);
+    });
+    var depths = Array.from(byDepth.keys()).sort(function (a, b) { return a - b; });
+    var colRight = startX - GUTTER;
+    var height = blockHeight;
+
+    depths.forEach(function (depth) {
+      var list = byDepth.get(depth);
+      var colX = colRight + GUTTER;
+      list.forEach(function (it) {
+        var sum = 0, count = 0;
+        it.parentIds.forEach(function (pid) {
+          var p = byId.get(pid);
+          if (!p) return;
+          sum += p.y + p.cardH / 2;
+          count++;
+        });
+        it.targetY = count ? sum / count : blockTop + it.cardH / 2;
+      });
+
+      var groupMap = new Map();
+      var clusters = [];
+      list.forEach(function (it) {
+        if (!it.group) {
+          clusters.push({
+            group: '', number: null, title: '', items: [it],
+            hasHead: false, targetY: it.targetY
+          });
+          return;
+        }
+        if (!groupMap.has(it.group)) {
+          var info = splitGroup(it.group);
+          var cluster = {
+            group: it.group, number: info.number, title: info.title, items: [],
+            hasHead: info.title !== '', targetY: 0
+          };
+          groupMap.set(it.group, cluster);
+          clusters.push(cluster);
+        }
+        groupMap.get(it.group).items.push(it);
+      });
+
+      clusters.forEach(function (c) {
+        c.items.sort(function (a, b) { return a.targetY - b.targetY || compareText(a.id, b.id); });
+        var sum = c.items.reduce(function (s, it) { return s + it.targetY; }, 0);
+        c.targetY = sum / c.items.length;
+      });
+      clusters.sort(function (a, b) {
+        return a.targetY - b.targetY || compareText(a.group || a.items[0].id, b.group || b.items[0].id);
+      });
+
+      var cursorY = blockTop;
+      var nextRight = colX;
+      clusters.forEach(function (c) {
+        var headH = c.hasHead ? TITLE_H + 14 : 0;
+        var itemsH = c.items.reduce(function (s, it) { return s + it.cardH; }, 0) +
+          Math.max(0, c.items.length - 1) * ITEM_GAP;
+        var clusterH = headH + itemsH;
+        var desiredTop = Math.max(blockTop, Math.round(c.targetY - clusterH / 2));
+        var top = Math.max(cursorY, desiredTop);
+        var curY = top + headH;
+        var maxW = 0;
+        var bandIndex = bands.length;
+        c.items.forEach(function (it) {
+          it.x = colX;
+          it.y = curY;
+          it.band = bandIndex;
+          curY += it.cardH + ITEM_GAP;
+          maxW = Math.max(maxW, it.w);
+        });
+        var bottom = top + clusterH;
+        bands.push({
+          row: { group: c.group, number: c.number, title: c.title, items: c.items, minDepth: depth },
+          items: c.items,
+          x0: colX,
+          x1: colX + maxW,
+          busY: top + headH - STUB,
+          top: top + headH,
+          bottom: bottom,
+          head: c.hasHead,
+          headY: c.hasHead ? top : null
+        });
+        cursorY = bottom + ROW_GAP;
+        nextRight = Math.max(nextRight, colX + maxW);
+        height = Math.max(height, bottom - blockTop);
+      });
+
+      colRight = nextRight;
+    });
+
+    return height;
+  }
+
   /*
    * Deterministic auto layout. A root frame that is the parent of grouped
-   * frames becomes the left origin; its descendants form numbered group rows to
-   * the right. Frames without children keep their own rows. Persisted x/y
-   * overrides the slot, wires follow the real boxes.
+   * frames becomes the left origin; its depth-1 descendants form numbered group
+   * rows to the right, and depth >= 2 iterations expand in columns further right.
+   * Frames without children keep their own rows. Persisted x/y overrides the
+   * slot, wires follow the real boxes.
    */
   function computeLayout(frames) {
     var items = (frames || []).map(function (f, index) {
@@ -112,9 +233,12 @@
       var descH = f.description ? DESC_H : 0;
       var px = Number.isFinite(Number(f.x)) && f.x !== null && f.x !== '' ? Number(f.x) : null;
       var py = Number.isFinite(Number(f.y)) && f.y !== null && f.y !== '' ? Number(f.y) : null;
+      var rawParents = parseParents(f);
       return {
         id: String(f.id), index: index, group: String(f.group || ''),
-        parent: f.parent == null ? null : String(f.parent),
+        rawParents: rawParents,
+        parent: rawParents[0] || null,
+        parentIds: [],
         x: 0, y: 0, px: px, py: py,
         w: size.w, h: size.h, nw: size.nw, nh: size.nh, scale: size.scale,
         barH: BAR_H, descH: descH, cardH: BAR_H + size.h + descH,
@@ -126,34 +250,60 @@
     items.forEach(function (it) { byId.set(it.id, it); });
 
     items.forEach(function (it) {
-      it.parentId = it.parent && it.parent !== it.id && byId.has(it.parent) ? it.parent : null;
+      it.parentIds = it.rawParents.filter(function (pid) { return pid !== it.id && byId.has(pid); });
     });
-    items.forEach(function (it) { // break parent cycles
-      var seen = new Set([it.id]);
-      var cur = it, guard = 0;
-      while (cur.parentId && guard++ < 256) {
-        var next = byId.get(cur.parentId);
-        if (!next || seen.has(next.id)) { it.parentId = null; break; }
-        seen.add(next.id);
-        cur = next;
+
+    // Break any cycle across the full parent graph so layout always sees a DAG.
+    var color = new Map();
+    function visit(it) {
+      color.set(it.id, 1);
+      var kept = [];
+      for (var i = 0; i < it.parentIds.length; i++) {
+        var pid = it.parentIds[i];
+        var st = color.get(pid) || 0;
+        if (st === 1) continue;
+        if (st === 0) visit(byId.get(pid));
+        kept.push(pid);
       }
-    });
+      it.parentIds = kept;
+      color.set(it.id, 2);
+    }
     items.forEach(function (it) {
-      var d = 0, cur = it, guard = 0;
-      while (cur.parentId && guard++ < 256) { cur = byId.get(cur.parentId); d++; }
-      it.depth = d;
+      if (!color.get(it.id)) visit(it);
+    });
+
+    items.forEach(function (it) {
+      it.parentId = it.parentIds[0] || null;
+    });
+
+    var depthMemo = new Map();
+    function depthOf(it) {
+      if (depthMemo.has(it.id)) return depthMemo.get(it.id);
+      var d = 0;
+      for (var i = 0; i < it.parentIds.length; i++) {
+        var p = byId.get(it.parentIds[i]);
+        if (p) d = Math.max(d, depthOf(p) + 1);
+      }
+      depthMemo.set(it.id, d);
+      return d;
+    }
+    items.forEach(function (it) {
+      it.depth = depthOf(it);
+      var cur = it, guard = 0;
+      while (cur.parentId && guard++ < 256) cur = byId.get(cur.parentId);
       it.rootId = cur.id;
     });
 
     var kids = new Map();
     items.forEach(function (it) {
-      if (!it.parentId) return;
-      if (!kids.has(it.parentId)) kids.set(it.parentId, []);
-      kids.get(it.parentId).push(it);
+      it.parentIds.forEach(function (pid) {
+        if (!kids.has(pid)) kids.set(pid, []);
+        kids.get(pid).push(it);
+      });
     });
 
-    var anchors = items.filter(function (it) { return !it.parentId && kids.has(it.id); });
-    var loose = items.filter(function (it) { return !it.parentId && !kids.has(it.id); });
+    var anchors = items.filter(function (it) { return !it.parentIds.length && kids.has(it.id); });
+    var loose = items.filter(function (it) { return !it.parentIds.length && !kids.has(it.id); });
 
     function makeRows(list) {
       var groups = new Map();
@@ -181,11 +331,18 @@
 
     anchors.forEach(function (anchor) {
       var descendants = items.filter(function (it) { return it.rootId === anchor.id && it.depth > 0; });
-      var res = flowRows(makeRows(descendants), childX, y);
+      var round1 = descendants.filter(function (it) { return it.depth === 1; });
+      var later = descendants.filter(function (it) { return it.depth >= 2; });
+      var res = flowRows(makeRows(round1), childX, y);
+      var blockHeight = Math.max(res.height, anchor.cardH);
       anchor.anchorId = anchor.id;
       anchor.x = PAD;
       anchor.y = y + Math.max(0, Math.round((res.height - anchor.cardH) * 0.28));
-      const blockHeight = Math.max(res.height, anchor.cardH);
+      if (later.length) {
+        var r1Right = round1.reduce(function (m, it) { return Math.max(m, it.x + it.w); }, childX - GUTTER);
+        var scope = items.filter(function (it) { return it.id === anchor.id || it.rootId === anchor.id; });
+        blockHeight = layoutLaterColumns(scope, r1Right + GUTTER, y, blockHeight, res.bands);
+      }
       blocks.push({ anchor: anchor, bands: res.bands, top: y, bottom: y + blockHeight });
       y += blockHeight + BLOCK_GAP;
     });
@@ -231,11 +388,11 @@
     return layout;
   }
 
-  // Siblings share a line above their row. A moved frame or a later
-  // iteration connects directly to its actual parent, even across groups.
+  // Round-1 single-parent siblings share a line above their row. Multi-parent
+  // merges, moved frames, and later iterations connect directly to each parent.
   function computeWires(layout) {
     const wires = [];
-    const connected = new Set();
+    const busEdges = new Set();
     const path = d => wires.push({ d });
     const arrow = (x, y, angle = 0) => wires.push({ arrow: [x, y], angle });
     for (const block of layout.blocks) {
@@ -243,7 +400,9 @@
       if (!base || base.px !== null) continue;
       const rows = block.bands.map(band => ({
         y: band.busY,
-        items: band.items.filter(it => it.parentId === base.id && it.px === null)
+        items: band.items.filter(it =>
+          it.depth === 1 && it.parentIds.length === 1 && it.parentId === base.id && it.px === null
+        )
       })).filter(row => row.items.length);
       rows.forEach((row, index) => {
         const x = base.x + base.w;
@@ -257,30 +416,101 @@
           const cx = it.x + it.w / 2;
           path(`M${cx - 16} ${bus} Q${cx} ${bus} ${cx} ${bus + 16} V${it.y - 5}`);
           arrow(cx, it.y);
-          connected.add(it.id);
+          busEdges.add(base.id + '->' + it.id);
         }
       });
     }
+
+    const incoming = new Map();
+    const pushSide = (childId, side, edge) => {
+      const key = childId + ':' + side;
+      if (!incoming.has(key)) incoming.set(key, []);
+      incoming.get(key).push(edge);
+    };
+
     for (const it of layout.items) {
-      if (!it.parentId || connected.has(it.id)) continue;
-      const parent = layout.byId.get(it.parentId);
-      const up = parent.y > it.y + it.cardH;
-      const down = it.y > parent.y + parent.cardH;
-      if (up || down) {
-        const x1 = parent.x + parent.w / 2, x2 = it.x + it.w / 2;
-        const y1 = parent.y + (down ? parent.cardH : 0);
-        const y2 = it.y + (down ? 0 : it.cardH);
-        const mid = (y1 + y2) / 2;
-        path(`M${x1} ${y1} C${x1} ${mid} ${x2} ${mid} ${x2} ${y2 + (down ? -4 : 4)}`);
-        arrow(x2, y2, down ? 0 : 180);
-      } else {
-        const right = parent.x < it.x;
-        const x1 = parent.x + (right ? parent.w : 0), x2 = it.x + (right ? 0 : it.w);
-        const y1 = parent.y + parent.cardH / 2, y2 = it.y + it.cardH / 2;
-        const mid = (x1 + x2) / 2;
-        path(`M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2 + (right ? -4 : 4)} ${y2}`);
-        arrow(x2, y2, right ? -90 : 90);
+      const pids = Array.isArray(it.parentIds) ? it.parentIds : (it.parentId ? [it.parentId] : []);
+      for (const pid of pids) {
+        if (busEdges.has(pid + '->' + it.id)) continue;
+        const parent = layout.byId.get(pid);
+        if (!parent) continue;
+        const clearLeft = parent.x + parent.w <= it.x;
+        const clearRight = it.x + it.w <= parent.x;
+        if (clearLeft) {
+          pushSide(it.id, 'left', { parent, it });
+        } else if (clearRight) {
+          pushSide(it.id, 'right', { parent, it });
+        } else if (parent.y > it.y + it.cardH) {
+          const x1 = parent.x + parent.w / 2, x2 = it.x + it.w / 2;
+          const y1 = parent.y, y2 = it.y + it.cardH;
+          const mid = num((y1 + y2) / 2);
+          path(`M${x1} ${y1} C${x1} ${mid} ${x2} ${mid} ${x2} ${y2 + 4}`);
+          arrow(x2, y2, 180);
+        } else if (it.y > parent.y + parent.cardH) {
+          const x1 = parent.x + parent.w / 2, x2 = it.x + it.w / 2;
+          const y1 = parent.y + parent.cardH, y2 = it.y;
+          const mid = num((y1 + y2) / 2);
+          path(`M${x1} ${y1} C${x1} ${mid} ${x2} ${mid} ${x2} ${y2 - 4}`);
+          arrow(x2, y2, 0);
+        } else {
+          const right = parent.x < it.x;
+          pushSide(it.id, right ? 'left' : 'right', { parent, it });
+        }
       }
+    }
+
+    const usedLanes = [];
+    for (const [key, edges] of incoming.entries()) {
+      const fromLeft = key.endsWith(':left');
+      edges.sort((a, b) =>
+        (a.parent.y + a.parent.cardH / 2) - (b.parent.y + b.parent.cardH / 2) ||
+        a.parent.x - b.parent.x || compareText(a.parent.id, b.parent.id)
+      );
+      const count = edges.length;
+      edges.forEach(({ parent, it }, idx) => {
+        const ratio = count === 1 ? 0.5 : 0.22 + (0.78 - 0.22) * (idx / (count - 1));
+        const x1 = fromLeft ? parent.x + parent.w : parent.x;
+        const x2 = fromLeft ? it.x : it.x + it.w;
+        const y1 = num(parent.y + parent.cardH / 2);
+        const y2 = num(it.y + it.cardH * ratio);
+        const spanMin = Math.min(x1, x2);
+        const spanMax = Math.max(x1, x2);
+        const blockers = layout.items.filter(other =>
+          other.id !== parent.id && other.id !== it.id &&
+          other.x < spanMax && other.x + other.w > spanMin &&
+          other.y < y1 + 12 && other.y + other.cardH > y1 - 12
+        );
+        if (!blockers.length) {
+          const mid = num((x1 + x2) / 2);
+          path(`M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2 + (fromLeft ? -4 : 4)} ${y2}`);
+          arrow(x2, y2, fromLeft ? -90 : 90);
+          return;
+        }
+        const sx = num(parent.x + parent.w / 2);
+        const sy = num(parent.y + parent.cardH);
+        const maxBottom = blockers.reduce((m, b) => Math.max(m, b.y + b.cardH), sy);
+        const edgeX = fromLeft
+          ? blockers.reduce((m, b) => Math.max(m, b.x + b.w), x1)
+          : blockers.reduce((m, b) => Math.min(m, b.x), x1);
+        const exitX = num(fromLeft ? Math.min(x2 - 12, edgeX + 24) : Math.max(x2 + 12, edgeX - 24));
+        const laneMin = Math.min(sx, exitX);
+        const laneMax = Math.max(sx, exitX);
+        let laneY = maxBottom + 18;
+        let tries = 0;
+        while (tries < 20 && usedLanes.some(u =>
+          Math.abs(u.y - laneY) < 6 && u.minX < laneMax && u.maxX > laneMin
+        )) {
+          laneY += 7;
+          tries++;
+        }
+        usedLanes.push({ y: laneY, minX: laneMin, maxX: laneMax });
+        const dir = exitX >= sx ? 1 : -1;
+        const r = Math.min(12, Math.max(0, (laneY - sy) * 0.5), Math.abs(exitX - sx) * 0.5);
+        const mid = num((exitX + x2) / 2);
+        const ly = num(laneY);
+        path(`M${sx} ${sy} V${num(laneY - r)} Q${sx} ${ly} ${num(sx + dir * r)} ${ly} H${exitX} C${mid} ${ly} ${mid} ${y2} ${x2 + (fromLeft ? -4 : 4)} ${y2}`);
+        arrow(x2, y2, fromLeft ? -90 : 90);
+      });
     }
     return wires;
   }
@@ -382,6 +612,7 @@
       var n = Number(v);
       return Number.isFinite(n) ? n : null;
     };
+    var parents = parseParents(src);
     return {
       id: id,
       title: String(src.title == null || src.title === '' ? id : src.title),
@@ -389,12 +620,64 @@
       html: String(src.html == null ? '' : src.html),
       width: Number(src.width) > 0 ? Number(src.width) : 1280,
       height: Number(src.height) > 0 ? Number(src.height) : 800,
-      parent: src.parent ? String(src.parent) : null,
+      parents: parents,
+      parent: parents[0] || null,
       description: String(src.description == null ? '' : src.description),
       status: STATUSES.indexOf(src.status) >= 0 ? src.status : 'keep',
       x: pos(src.x), y: pos(src.y),
       notes: notes
     };
+  }
+
+  function injectEscapeScript(html) {
+    var source = String(html == null ? '' : html);
+    var tag = '<script>addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.isComposing&&!e.defaultPrevented) parent.postMessage("html-canvas:exit","*")})<' + '/script>';
+    var bodyRe = /<\/body\s*>/gi;
+    var match, last = -1;
+    while ((match = bodyRe.exec(source)) !== null) last = match.index;
+    if (last >= 0) return source.slice(0, last) + tag + source.slice(last);
+    var htmlRe = /<\/html\s*>/gi;
+    while ((match = htmlRe.exec(source)) !== null) last = match.index;
+    if (last >= 0) return source.slice(0, last) + tag + source.slice(last);
+    return source + tag;
+  }
+
+  function utf8Bytes(str) {
+    var text = String(str == null ? '' : str);
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text).length;
+    var bytes = 0;
+    for (var i = 0; i < text.length; i++) {
+      var code = text.charCodeAt(i);
+      if (code < 0x80) bytes += 1;
+      else if (code < 0x800) bytes += 2;
+      else if (code >= 0xd800 && code <= 0xdbff) { bytes += 4; i++; }
+      else bytes += 3;
+    }
+    return bytes;
+  }
+
+  function validateImportSizes(existingFrames, files) {
+    var total = 0;
+    for (var i = 0; i < (existingFrames || []).length; i++) {
+      total += utf8Bytes(existingFrames[i].html);
+    }
+    var accepted = [];
+    var rejected = [];
+    for (var j = 0; j < (files || []).length; j++) {
+      var file = files[j];
+      var size = utf8Bytes(file.html);
+      if (size > MAX_FILE_BYTES) {
+        rejected.push({ name: file.name, reason: 'file' });
+        continue;
+      }
+      if (total + size > MAX_BOARD_BYTES) {
+        rejected.push({ name: file.name, reason: 'board' });
+        continue;
+      }
+      total += size;
+      accepted.push(file);
+    }
+    return { accepted: accepted, rejected: rejected, totalBytes: total };
   }
 
   /* ============================ standalone export ============================ */
@@ -503,11 +786,14 @@
       splitGroup: splitGroup, fitCamera: fitCamera, bestFit: bestFit, zoomAt: zoomAt,
       placeNote: placeNote, normalizeFrame: normalizeFrame,
       escapeForScript: escapeForScript, serializeStandalone: serializeStandalone,
+      injectEscapeScript: injectEscapeScript, utf8Bytes: utf8Bytes,
+      validateImportSizes: validateImportSizes,
       createSaver: createSaver, newNoteId: newNoteId, reviewText: reviewText,
       constants: {
         PAD: PAD, GUTTER: GUTTER, ITEM_GAP: ITEM_GAP, ROW_GAP: ROW_GAP, BAR_H: BAR_H,
         DESC_H: DESC_H, DISPLAY_MAX_W: DISPLAY_MAX_W, DISPLAY_MAX_H: DISPLAY_MAX_H,
-        ZOOM_MIN: ZOOM_MIN, ZOOM_MAX: ZOOM_MAX, FIT_PADS: FIT_PADS
+        ZOOM_MIN: ZOOM_MIN, ZOOM_MAX: ZOOM_MAX, FIT_PADS: FIT_PADS,
+        MAX_FILE_BYTES: MAX_FILE_BYTES, MAX_BOARD_BYTES: MAX_BOARD_BYTES
       }
     };
     return;
@@ -545,6 +831,7 @@
     editing: null,
     unexported: false,
     error: null,
+    notesHidden: false,
     spaceDown: false
   };
   var frameEls = new Map();
@@ -875,8 +1162,7 @@
 
   function mount(rec, f) {
     // Keyboard events in the sandbox do not bubble to the canvas.
-    var escape = '<script>addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.isComposing) parent.postMessage("html-canvas:exit","*")})<' + '/script>';
-    rec.ifr.setAttribute('srcdoc', f.html + escape);
+    rec.ifr.setAttribute('srcdoc', injectEscapeScript(f.html));
     rec.srcdoc = f.html;
     rec.mounted = true;
   }
@@ -1026,6 +1312,7 @@
       var px = item.n.x * box.w, py = item.n.y * box.h + box.barH;
       item.pin.style.left = px + 'px';
       item.pin.style.top = py + 'px';
+      if (state.notesHidden) return;
       item.leader.style.left = px + 'px';
       item.leader.style.top = py + 'px';
       var nw = item.note.offsetWidth, nh = item.note.offsetHeight;
@@ -1060,7 +1347,25 @@
     commit(f.id, { notes: f.notes.map(function (n) { return { id: n.id, x: n.x, y: n.y, text: n.text }; }) });
   }
 
+  function setNotesHidden(hidden) {
+    state.notesHidden = !!hidden;
+    d.body.classList.toggle('is-notes-hidden', state.notesHidden);
+    var btn = $('tool-notes');
+    if (btn) {
+      var label = state.notesHidden ? '显示批注' : '隐藏批注';
+      btn.setAttribute('aria-pressed', state.notesHidden ? 'true' : 'false');
+      btn.setAttribute('aria-label', label);
+      btn.dataset.tip = label + '（N）';
+    }
+    if (!state.notesHidden) {
+      frameEls.forEach(function (rec, id) {
+        if (rec.notes.length) placeNotes(rec, boxOf(id));
+      });
+    }
+  }
+
   function selectNote(frameId, noteId) {
+    if (frameId && noteId && state.notesHidden) setNotesHidden(false);
     state.selected = frameId && noteId ? { frameId: frameId, noteId: noteId } : null;
     frameEls.forEach(function (rec) {
       rec.notes.forEach(function (item) {
@@ -1119,6 +1424,7 @@
   function beginPlacing(frameId) {
     if (state.placing === frameId) { endPlacing(); return; }
     if (find(frameId)?.notes.length >= 100) { toast('每个方案最多添加 100 条批注'); return; }
+    if (state.notesHidden) setNotesHidden(false);
     state.placing = frameId;
     selectNote(null, null);
     renderViewer();
@@ -1150,11 +1456,10 @@
   var beforePreview = null;
 
   function orderedFrames() {
-    // A later iteration can sit above its parent on the canvas. Review the
-    // original and first round in spatial order before their later revisions.
+    // Review anchors first, then proceed by iteration depth and spatial order.
     return [...state.layout.items].sort((a, b) =>
       Number(!!b.anchorId) - Number(!!a.anchorId) ||
-      Math.max(1, a.depth) - Math.max(1, b.depth) || a.y - b.y || a.x - b.x);
+      a.depth - b.depth || a.y - b.y || a.x - b.x);
   }
 
   function stepFrame(delta) {
@@ -1420,20 +1725,39 @@
   }
 
   function importLocal(files) {
-    var added = 0, skipped = 0;
+    var added = 0, skipped = 0, oversized = 0, overBoard = 0;
     var frames = state.board.frames.slice();
+    var seen = new Set(frames.map(function (f) { return f.id; }));
+    var unique = [];
     files.forEach(function (file) {
-      if (frames.some(f => f.id === file.name)) { skipped++; return; }
+      if (seen.has(file.name)) { skipped++; return; }
+      seen.add(file.name);
+      unique.push(file);
+    });
+    var check = validateImportSizes(frames, unique);
+    check.rejected.forEach(function (r) {
+      if (r.reason === 'file') oversized++;
+      else overBoard++;
+    });
+    check.accepted.forEach(function (file) {
       var f = global.__CANVAS_PARSE_FRAME__(file.name, file.html);
       frames.push(f);
       added++;
     });
-    if (added) state.unexported = true;
-    state.board = Object.assign({}, state.board, { frames: frames });
-    relayout();
-    scheduleRender();
-    fitAll();
-    toast(skipped ? '已导入 ' + added + ' 个，跳过 ' + skipped + ' 个同名文件' : '已导入 ' + added + ' 个文件');
+    if (added) {
+      frames.sort(function (a, b) { return compareText(a.id, b.id); });
+      state.unexported = true;
+      state.board = Object.assign({}, state.board, { frames: frames });
+      relayout();
+      scheduleRender();
+      fitAll();
+    }
+    var notes = [];
+    if (added) notes.push('已导入 ' + added + ' 个文件');
+    if (skipped) notes.push('跳过 ' + skipped + ' 个同名文件');
+    if (oversized) notes.push(oversized + ' 个超过 8 MiB 单文件上限');
+    if (overBoard) notes.push(overBoard + ' 个超出 64 MiB 画布总上限');
+    toast(notes.length ? notes.join('，') : '没有可导入的文件');
   }
 
   function safeFileName(name) {
@@ -1681,7 +2005,10 @@
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'f' || event.key === '0') fitAll();
-    else if (event.key === '1') {
+    else if (event.key === 'n' || event.key === 'N') {
+      setNotesHidden(!state.notesHidden);
+      toast(state.notesHidden ? '已隐藏批注（按 N 恢复）' : '已显示批注');
+    } else if (event.key === '1') {
       state.autoFit = false;
       setCamera(zoomAt(state.camera, window.innerWidth / 2, window.innerHeight / 2, 1));
     } else if (event.key === '=' || event.key === '+') zoomBy(1.2);
@@ -1748,6 +2075,10 @@
     });
     $('tool-fit').addEventListener('click', fitAll);
     $('tool-reset').addEventListener('click', resetLayout);
+    $('tool-notes').addEventListener('click', function () {
+      setNotesHidden(!state.notesHidden);
+      toast(state.notesHidden ? '已隐藏批注（按 N 恢复）' : '已显示批注');
+    });
     $('tool-import').addEventListener('click', function () { $('picker').click(); });
     $('tool-export').addEventListener('click', exportBoard);
     $('strip-mode').addEventListener('click', exportBoard);

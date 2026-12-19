@@ -19,8 +19,11 @@ test('the demo produces an ordinary editable board and refuses to replace existi
     const html = await readFile(join(root, id), 'utf8');
     const frame = parseFrame(id, html);
     if (id === 'final.html') {
-      assert.equal(frame.parent, '03-整体侧边栏/D.html');
+      assert.deepEqual(frame.parents, ['01-搜索手记/B.html', '02-列表与图标/B.html', '03-整体侧边栏/D.html']);
+      assert.equal(frame.parent, '01-搜索手记/B.html');
       assert.equal(frames[id].status, 'adopt');
+      assert.equal(frames[id].x, undefined);
+      assert.equal(frames[id].y, undefined);
       assert.equal((html.match(/data:image\/webp;base64,/g) || []).length, 4);
       assert.doesNotMatch(html, /photos\/|ridge\.svg/);
     } else {

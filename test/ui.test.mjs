@@ -122,13 +122,19 @@ it('the bundled demo lays out without overlap', async t => {
     if (item.id === 'base.html') continue;
     assert.ok(item.x >= baseBox.x + baseBox.w + C.GUTTER - 1, item.id + ' sits right of the base');
   }
+  const rawFinal = board.frames.find(f => f.id === 'final.html');
+  assert.equal(rawFinal.x, null);
+  assert.equal(rawFinal.y, null);
   const final = L.byId.get('final.html');
-  assert.equal(final.parentId, '03-整体侧边栏/D.html');
+  const finalParents = ['01-搜索手记/B.html', '02-列表与图标/B.html', '03-整体侧边栏/D.html'];
+  assert.deepEqual(final.parentIds, finalParents);
   assert.equal(final.depth, 2);
   assert.deepEqual([final.nw, final.nh], [1180, 780]);
-  const panel = L.byId.get(final.parentId);
-  assert.ok(final.x > panel.x + panel.w, 'the finished page sits beyond the chosen panel');
-  assert.equal(L.wires.filter(w => w.arrow).length, 13);
+  for (const pid of finalParents) {
+    const panel = L.byId.get(pid);
+    assert.ok(final.x > panel.x + panel.w, 'the finished page sits beyond ' + pid);
+  }
+  assert.equal(L.wires.filter(w => w.arrow).length, 15);
   for (const w of L.wires) {
     if (w.d) assert.match(w.d, /^[MVHQLZC0-9\-. ]+$/);
   }
@@ -334,6 +340,204 @@ it('frames and notes are normalized defensively', () => {
   assert.deepEqual([f.notes[0].x, f.notes[0].y], [1, 0]);
   assert.ok(f.notes[0].id);
   assert.equal(api.normalizeFrame(null, 3).id, 'frame-3');
+  assert.deepEqual(api.normalizeFrame({ id: 'm.html', parent: 'a.html, b.html，c.html, a.html,  ' }, 0).parents, ['a.html', 'b.html', 'c.html']);
+  assert.equal(api.normalizeFrame({ id: 'm.html', parent: 'a.html, b.html' }, 0).parent, 'a.html');
+  assert.deepEqual(api.normalizeFrame({ id: 'm.html', parents: ['x.html', ' y.html ', 'x.html', '', null] }, 0).parents, ['x.html', 'y.html']);
+  assert.deepEqual(api.normalizeFrame({ id: 'm.html', parents: [], parent: 'fallback.html' }, 0).parents, ['fallback.html']);
+  assert.deepEqual(api.normalizeFrame({ id: 'm.html' }, 0).parents, []);
   const ids = new Set(Array.from({ length: 500 }, () => api.newNoteId()));
   assert.equal(ids.size, 500);
+});
+
+it('multi-parent convergence lays out in a right column with spread entry arrows', () => {
+  const frames = [frame('base.html', { width: 320, height: 620 })];
+  const groups = [
+    ['01-搜索手记', 208],
+    ['02-列表与图标', 208],
+    ['03-整体侧边栏', 492]
+  ];
+  for (const [g, h] of groups) {
+    for (const v of ['A', 'B', 'C', 'D']) {
+      frames.push(frame(g + '/' + v + '.html', { parent: 'base.html', width: 340, height: h }));
+    }
+  }
+  const parents = ['01-搜索手记/B.html', '02-列表与图标/B.html', '03-整体侧边栏/D.html'];
+  frames.push(frame('final.html', {
+    parents,
+    width: 1180,
+    height: 780,
+    status: 'adopt',
+    x: null,
+    y: null
+  }));
+
+  const L = api.computeLayout(frames);
+  assertNoOverlap(L);
+  const final = L.byId.get('final.html');
+  assert.equal(final.depth, 2);
+  assert.deepEqual(final.parentIds, parents);
+  assert.equal(final.parentId, parents[0]);
+  const r1Right = Math.max(...L.items.filter(i => i.depth === 1).map(i => i.x + i.w));
+  assert.ok(final.x >= r1Right + C.GUTTER, 'final sits one gutter right of round 1');
+
+  const meanParentY = parents
+    .map(id => L.byId.get(id))
+    .reduce((sum, p) => sum + p.y + p.cardH / 2, 0) / parents.length;
+  const finalCenterY = final.y + final.cardH / 2;
+  assert.ok(Math.abs(finalCenterY - meanParentY) <= 1, 'final aligns to mean parent center Y');
+
+  const arrows = L.wires.filter(w => w.arrow);
+  assert.equal(arrows.length, 15, '12 round-1 arrows + 3 merge arrows');
+  const mergeArrows = arrows.filter(w => w.arrow[0] === final.x && w.angle === -90);
+  assert.equal(mergeArrows.length, 3, 'all 3 parent wires enter final on the left edge');
+  const ys = mergeArrows.map(w => w.arrow[1]).sort((a, b) => a - b);
+  assert.ok(ys[1] - ys[0] > 40 && ys[2] - ys[1] > 40, 'incoming arrows are vertically separated');
+  assert.ok(ys[0] >= final.y + final.cardH * 0.2 && ys[2] <= final.y + final.cardH * 0.8);
+  for (const w of L.wires) {
+    if (w.d) assert.match(w.d, /^[MVHQLZC0-9\-. ]+$/);
+  }
+
+  for (const [vw, vh] of [[1440, 900], [1280, 800], [1600, 1000], [1024, 768]]) {
+    const chrome = [
+      { x: 14, y: 14, w: 320, h: 38 },
+      { x: 14, y: vh - 54, w: 320, h: 40 },
+      { x: vw - 226, y: vh - 158, w: 212, h: 144 }
+    ];
+    const cam = api.bestFit(L.width, L.height, vw, vh, L.items, chrome);
+    assert.ok(cam.scale > 0.35, 'readable scale at ' + vw + 'x' + vh);
+    for (const item of L.items) {
+      const r = {
+        x: item.x * cam.scale + cam.x, y: item.y * cam.scale + cam.y,
+        w: item.w * cam.scale, h: item.cardH * cam.scale
+      };
+      for (const c of chrome) {
+        assert.equal(rectsOverlap(r, c), false, item.id + ' under chrome at ' + vw + 'x' + vh);
+      }
+    }
+  }
+});
+
+it('multi-depth columns expand right with group headers and handle multi-parent cycles', () => {
+  const frames = [
+    frame('base.html', { width: 320, height: 300 }),
+    frame('01-r1/A.html', { parent: 'base.html', width: 320, height: 220 }),
+    frame('01-r1/B.html', { parent: 'base.html', width: 320, height: 220 }),
+    frame('02-r2/C.html', { parent: '01-r1/A.html', width: 320, height: 220 }),
+    frame('02-r2/D.html', { parent: '01-r1/B.html', width: 320, height: 220 }),
+    frame('final.html', { parents: ['02-r2/C.html', '02-r2/D.html'], width: 420, height: 260 })
+  ];
+  const L = api.computeLayout(frames);
+  assertNoOverlap(L);
+  const d0 = L.byId.get('base.html');
+  const d1 = L.byId.get('01-r1/A.html');
+  const d2 = L.byId.get('02-r2/C.html');
+  const d3 = L.byId.get('final.html');
+  assert.deepEqual([d0.depth, d1.depth, d2.depth, d3.depth], [0, 1, 2, 3]);
+  assert.ok(d1.x >= d0.x + d0.w + C.GUTTER);
+  assert.ok(d2.x >= d1.x + d1.w + C.GUTTER);
+  assert.ok(d3.x >= d2.x + d2.w + C.GUTTER);
+  assert.deepEqual(L.heads.map(h => h.title), ['r1', 'r2']);
+  assert.equal(L.wires.filter(w => w.arrow).length, 6);
+
+  const cycle3 = api.computeLayout([
+    frame('a.html', { parents: ['b.html', 'a.html'], width: 320, height: 200 }),
+    frame('b.html', { parents: ['c.html'], width: 320, height: 200 }),
+    frame('c.html', { parents: ['a.html', 'missing.html'], width: 320, height: 200 })
+  ]);
+  assertNoOverlap(cycle3);
+});
+
+it('injectEscapeScript places guard script before the last closing tag', () => {
+  const closeScript = '<' + '/script>';
+  const withBody = '<html><body><script>var s = "</body>";' + closeScript + '<p>ok</p></BODY ></html>';
+  const outBody = api.injectEscapeScript(withBody);
+  assert.ok(outBody.includes('!e.defaultPrevented'));
+  assert.ok(outBody.includes('!e.isComposing'));
+  assert.ok(outBody.indexOf('html-canvas:exit') > outBody.indexOf('<p>ok</p>'));
+  assert.ok(outBody.indexOf('html-canvas:exit') < outBody.lastIndexOf('</BODY >'));
+
+  const withHtml = '<html><p>no body</p></html>';
+  const outHtml = api.injectEscapeScript(withHtml);
+  assert.ok(outHtml.indexOf('html-canvas:exit') > outHtml.indexOf('<p>no body</p>'));
+  assert.ok(outHtml.indexOf('html-canvas:exit') < outHtml.lastIndexOf('</html>'));
+
+  const fragment = '<div>snippet</div>';
+  const outFrag = api.injectEscapeScript(fragment);
+  assert.ok(outFrag.startsWith('<div>snippet</div><script>'));
+  assert.ok(outFrag.endsWith(closeScript));
+});
+
+it('offline import enforces UTF-8 byte limits per file and per board', () => {
+  assert.equal(api.utf8Bytes('abc'), 3);
+  assert.equal(api.utf8Bytes('画布'), 6);
+  const oneMiB = 'a'.repeat(1024 * 1024);
+  const res1 = api.validateImportSizes([], [
+    { name: 'ok.html', html: oneMiB.repeat(8) },
+    { name: 'too-big.html', html: oneMiB.repeat(8) + 'x' }
+  ]);
+  assert.deepEqual(res1.accepted.map(f => f.name), ['ok.html']);
+  assert.deepEqual(res1.rejected, [{ name: 'too-big.html', reason: 'file' }]);
+
+  const existing = Array.from({ length: 8 }, (_, i) => ({
+    id: 'e' + i + '.html',
+    html: oneMiB.repeat(7) + 'a'.repeat(512 * 1024)
+  })); // 8 * 7.5 MiB = 60 MiB
+  const res2 = api.validateImportSizes(existing, [
+    { name: 'fits.html', html: oneMiB.repeat(4) },
+    { name: 'overflow.html', html: 'x' }
+  ]);
+  assert.deepEqual(res2.accepted.map(f => f.name), ['fits.html']);
+  assert.deepEqual(res2.rejected, [{ name: 'overflow.html', reason: 'board' }]);
+  assert.equal(res2.totalBytes, 64 * 1024 * 1024);
+});
+
+it('horizontal wires route below sibling blockers instead of crossing behind them', () => {
+  const frames = [
+    frame('base.html', { width: 320, height: 620 }),
+    frame('01-row/A.html', { parent: 'base.html', width: 340, height: 208 }),
+    frame('01-row/B.html', { parent: 'base.html', width: 340, height: 208 }),
+    frame('01-row/C.html', { parent: 'base.html', width: 340, height: 208 }),
+    frame('01-row/D.html', { parent: 'base.html', width: 340, height: 208 }),
+    frame('final.html', { parents: ['01-row/B.html', '01-row/D.html'], width: 640, height: 420 })
+  ];
+  const L = api.computeLayout(frames);
+  assertNoOverlap(L);
+  const b = L.byId.get('01-row/B.html');
+  const c = L.byId.get('01-row/C.html');
+  const d = L.byId.get('01-row/D.html');
+  const final = L.byId.get('final.html');
+
+  const bx = b.x + b.w / 2;
+  const by = b.y + b.cardH;
+  const routed = L.wires.find(w => w.d && w.d.startsWith(`M${bx} ${by} `) && w.d.includes(' Q') && w.d.includes(' H') && w.d.includes(' C'));
+  assert.ok(routed, 'blocked wire from B leaves bottom center and uses Q+H+C corridor');
+  const laneMatch = routed.d.match(/H([0-9.\-]+) C[0-9.\-]+ ([0-9.\-]+) /);
+  assert.ok(laneMatch, 'corridor segment parsed');
+  const exitX = Number(laneMatch[1]);
+  const laneY = Number(laneMatch[2]);
+  assert.ok(laneY > Math.max(c.y + c.cardH, d.y + d.cardH), 'lane passes below sibling blockers');
+  assert.ok(exitX > d.x + d.w && exitX < final.x, 'lane clears rightmost blocker before curving into target');
+
+  const dx = d.x + d.w;
+  const dy = d.y + d.cardH / 2;
+  const direct = L.wires.find(w => w.d && w.d.startsWith(`M${dx} ${dy} C`) && !w.d.includes(' H'));
+  assert.ok(direct, 'unblocked wire from D stays a direct cubic bezier');
+
+  // When two parents in the same row are both blocked, their bottom lanes stagger cleanly.
+  const twoBlocked = api.computeLayout([
+    frame('base.html', { width: 320, height: 620 }),
+    frame('01-row/A.html', { parent: 'base.html', width: 340, height: 208 }),
+    frame('01-row/B.html', { parent: 'base.html', width: 340, height: 208 }),
+    frame('01-row/C.html', { parent: 'base.html', width: 340, height: 208 }),
+    frame('final.html', { parents: ['01-row/A.html', '01-row/B.html'], width: 640, height: 420 })
+  ]);
+  const lanes = twoBlocked.wires
+    .map(w => w.d && w.d.match(/ H[0-9.\-]+ C[0-9.\-]+ ([0-9.\-]+) /))
+    .filter(Boolean)
+    .map(m => Number(m[1]));
+  assert.equal(lanes.length, 2, 'both blocked wires use corridor routing');
+  assert.ok(Math.abs(lanes[1] - lanes[0]) >= 6, 'shared corridor lanes stagger apart');
+  for (const w of twoBlocked.wires) {
+    if (w.d) assert.match(w.d, /^[MVHQLZC0-9\-. ]+$/);
+  }
 });

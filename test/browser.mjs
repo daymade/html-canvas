@@ -428,3 +428,78 @@ test('a new file inserted before the active page leaves the prototype centered a
   await page.locator('#viewer').waitFor({ state: 'hidden' });
   await visibleFrames(page, 1);
 });
+
+test('notes toggle hides sticky bubbles while keeping pins visible, and clicking a pin restores them', async t => {
+  const { page } = await openBoard(t, true);
+  await visibleFrames(page, 14);
+  const notes = page.locator('.note');
+  const pins = page.locator('.pin');
+  assert.equal(await notes.count(), 3);
+  assert.equal(await pins.count(), 3);
+  assert.equal(await notes.first().isVisible(), true);
+
+  await page.locator('#tool-notes').click();
+  assert.equal(await page.locator('#tool-notes').getAttribute('aria-pressed'), 'true');
+  assert.equal(await notes.first().isVisible(), false);
+  assert.equal(await pins.first().isVisible(), true);
+
+  await page.keyboard.press('n');
+  assert.equal(await page.locator('#tool-notes').getAttribute('aria-pressed'), 'false');
+  assert.equal(await notes.first().isVisible(), true);
+
+  await page.keyboard.press('N');
+  assert.equal(await page.locator('#tool-notes').getAttribute('aria-pressed'), 'true');
+  for (const note of await notes.all()) assert.equal(await note.isVisible(), false);
+  for (const pin of await pins.all()) assert.equal(await pin.isVisible(), true);
+
+  const targetFrame = page.locator('[data-id="01-搜索手记/B.html"]');
+  await targetFrame.locator('.pin').click();
+  assert.equal(await page.locator('#tool-notes').getAttribute('aria-pressed'), 'false');
+  assert.equal(await targetFrame.locator('.note').isVisible(), true);
+  assert.equal(await targetFrame.locator('.note.is-selected').count(), 1);
+});
+
+test('Escape handled inside a prototype closes its modal before exiting the viewer', async t => {
+  const { page, root } = await openBoard(t);
+  await writeFile(join(root, 'modal.html'), `<!doctype html>
+<html>
+<head><title>Modal Demo</title></head>
+<body>
+  <button id="open" type="button">打开弹窗</button>
+  <div id="modal" hidden>
+    <p>内部弹窗</p>
+    <button id="close" type="button">关闭</button>
+  </div>
+  <script>
+    const open = document.getElementById('open');
+    const modal = document.getElementById('modal');
+    const close = document.getElementById('close');
+    open.addEventListener('click', () => { modal.hidden = false; close.focus(); });
+    close.addEventListener('click', () => { modal.hidden = true; open.focus(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !modal.hidden) {
+        e.preventDefault();
+        modal.hidden = true;
+        open.focus();
+      }
+    });
+  </script>
+</body>
+</html>`);
+  const frames = await visibleFrames(page, 1);
+  const frame = frames.first();
+  const box = await frame.boundingBox();
+  await page.mouse.dblclick(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.locator('#viewer').waitFor({ state: 'visible' });
+
+  const inner = frame.contentFrame();
+  await inner.locator('#open').click();
+  await inner.locator('#modal').waitFor({ state: 'visible' });
+
+  await page.keyboard.press('Escape');
+  await inner.locator('#modal').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#viewer').isVisible(), true, 'first Escape only closes the inner modal');
+
+  await page.keyboard.press('Escape');
+  await page.locator('#viewer').waitFor({ state: 'hidden' });
+});

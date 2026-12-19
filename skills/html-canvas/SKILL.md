@@ -20,9 +20,9 @@ Use Node 22+ and the installed `html-canvas` command. In a checkout you can subs
 <meta name="canvas-description" content="Keeps the search shortcut visible while scrolling.">
 ```
 
-The parent is an exact path from the board root, including extension. Omit it for unrelated designs. Unspecified viewports default to 1280 × 800. Keep the description to the trade-off a reviewer should notice.
+The parent is an exact path from the board root, including extension. Separate multiple parents with commas (for example, `01-Search/B.html, 02-List/B.html`) when a file combines choices from several versions. Omit it for unrelated designs. Unspecified viewports default to 1280 × 800. Keep the description to the trade-off a reviewer should notice.
 
-3. Reuse a running board for the same directory. Otherwise start `html-canvas ./prototypes --no-open` in a managed session, check the printed loopback URL and verify `/api/board` lists the expected files. Share the URL and keep the process available during review. File changes refresh the board automatically. If a live server cannot remain available, use `html-canvas export ./prototypes --out review.html` with a fresh output path.
+3. Start or reuse a running board with `html-canvas ./prototypes --reuse --no-open` in a managed session (use `html-canvas url ./prototypes` to look up the URL later). Check the printed loopback URL and verify `/api/board` lists the expected files. Share the URL and keep the process available during review. File changes refresh the board automatically. If a live server cannot remain available, use `html-canvas export ./prototypes --out review.html` with a fresh output path.
 
 ## Iterate on feedback
 

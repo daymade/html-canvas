@@ -88,7 +88,7 @@ prototypes/
 <meta name="canvas-description" content="输入前就能看到快捷键。">
 ```
 
-`canvas-parent` 填相对于画布根目录的完整路径，包括扩展名。默认视口为 1280 × 800，宽高可分别设为 100 到 4096 的整数。`.html-canvas/state.json` 按路径记录决策和位置，改名后会被视作新版本。
+`canvas-parent` 填相对于画布根目录的完整路径，包括扩展名；合并多个方案时可用逗号分隔多个父文件（如 `01-搜索/B.html, 02-列表/B.html`）。默认视口为 1280 × 800，宽高可分别设为 100 到 4096 的整数。`.html-canvas/state.json` 按路径记录决策和位置，改名后会被视作新版本。
 
 </details>
 
@@ -107,7 +107,8 @@ html-canvas feedback returned.html
 <summary>其他命令、测试与图片来源</summary>
 
 ```sh
-html-canvas ./prototypes --no-open --port 4312
+html-canvas ./prototypes --reuse --no-open --port 4312
+html-canvas url ./prototypes
 html-canvas export --blank --out canvas.html
 ```
 

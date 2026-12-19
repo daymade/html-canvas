@@ -15,7 +15,7 @@ async function setup(t) {
 
 test('ordinary files require no manifest, with numeric sorting and scoped discovery', async t => {
   const { root, store } = await setup(t);
-  for (const dir of ['.trash', 'node_modules', 'mobile']) {
+  for (const dir of ['.trash', 'node_modules', 'dist', 'build', 'out', 'target', 'vendor', 'coverage', '__pycache__', 'mobile']) {
     await mkdir(join(root, dir));
     await writeFile(join(root, dir, 'B.html'), 'phone');
   }

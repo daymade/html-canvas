@@ -246,6 +246,8 @@ body.is-placing .frame.is-placing .frame-view { cursor: crosshair; }
   cursor: pointer;
 }
 .note-tool:hover { border-color: #ec4899; }
+body.is-notes-hidden .note,
+body.is-notes-hidden .note-leader { display: none; }
 /* --------------------------------- chrome --------------------------------- */
 
 .strip {
@@ -327,6 +329,8 @@ body.is-placing .frame.is-placing .frame-view { cursor: crosshair; }
   cursor: pointer;
 }
 .tool:hover { background: #f4f1ec; }
+.tool[aria-pressed="true"] { background: var(--violet-soft); color: var(--violet); }
+.tool[aria-pressed="true"]:hover { background: #e1dcff; }
 .tool svg {
   width: 16px;
   height: 16px;

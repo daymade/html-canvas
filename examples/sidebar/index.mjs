@@ -206,6 +206,6 @@ export async function writeDemo(root) {
   }
   // The three chosen components lead to a full page beside the comparison grid.
   await save('final.html', await journal(ridge));
-  frames['final.html'] = { status: 'adopt', x: 2090, y: 672 };
+  frames['final.html'] = { status: 'adopt' };
   await save('.html-canvas/state.json', JSON.stringify({ version: 1, frames }, null, 2) + '\n');
 }

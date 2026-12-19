@@ -88,7 +88,7 @@ Plain HTML works. To set the preview size and draw an arrow from `base.html` to 
 <meta name="canvas-description" content="Show the shortcut before typing.">
 ```
 
-Use the parent’s full path from the board root, including its extension. The default viewport is 1280 × 800. Each dimension accepts integers from 100 to 4096. Decisions and positions in `.html-canvas/state.json` follow the file path, so renaming a file gives it a new identity.
+Use the parent’s full path from the board root, including its extension. Separate multiple parents with commas (for example, `01-Search/B.html, 02-List/B.html`) to show merged versions. The default viewport is 1280 × 800. Each dimension accepts integers from 100 to 4096. Decisions and positions in `.html-canvas/state.json` follow the file path, so renaming a file gives it a new identity.
 
 </details>
 
@@ -107,7 +107,8 @@ A reviewer can open `review.html` in a browser, then use **保存副本** to sav
 <summary>More CLI options, tests and artwork</summary>
 
 ```sh
-html-canvas ./prototypes --no-open --port 4312
+html-canvas ./prototypes --reuse --no-open --port 4312
+html-canvas url ./prototypes
 html-canvas export --blank --out canvas.html
 ```
 
