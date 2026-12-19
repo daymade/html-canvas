@@ -26,3 +26,16 @@ test('a file can specify its own viewport, parent and rationale', () => {
   assert.equal(frame.description,'One < Two');
   assert.equal(frame.parent,'base.html');
 });
+
+test('standalone data survives markup and replacement characters without escaping its data block', async () => {
+  const { buildPortable } = await import('../lib/portable.mjs');
+  const html = "<title>$& $' $1</title><script>console.log('你好')</script><b>test</b>";
+  const board = { name: '<test>', revision: '1', frames: [parseFrame('test.html', html)] };
+  const output = await buildPortable(board);
+  assert.ok(isPortable(output));
+  const data = output.match(/<script id="canvas-data" type="application\/json">([^<]+)<\/script>/)?.[1];
+  assert.ok(data);
+  assert.deepEqual(JSON.parse(data), board);
+  assert.ok(!output.includes('<script src="app.js"></script>'));
+  assert.ok(!output.includes('<link rel="stylesheet" href="style.css">'));
+});
