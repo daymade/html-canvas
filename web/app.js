@@ -1150,8 +1150,11 @@
   var beforePreview = null;
 
   function orderedFrames() {
+    // A later iteration can sit above its parent on the canvas. Review the
+    // original and first round in spatial order before their later revisions.
     return [...state.layout.items].sort((a, b) =>
-      (Number(!!b.anchorId) - Number(!!a.anchorId)) || a.y - b.y || a.x - b.x);
+      Number(!!b.anchorId) - Number(!!a.anchorId) ||
+      Math.max(1, a.depth) - Math.max(1, b.depth) || a.y - b.y || a.x - b.x);
   }
 
   function stepFrame(delta) {

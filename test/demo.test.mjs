@@ -12,17 +12,28 @@ test('the demo produces an ordinary editable board and refuses to replace existi
   await writeDemo(root);
   const files = (await readdir(root, { recursive: true })).filter(id => id.endsWith('.html'));
   const { frames } = JSON.parse(await readFile(join(root, '.html-canvas/state.json'), 'utf8'));
-  assert.equal(files.length, 13);
+  assert.equal(files.length, 14);
   const groups = new Map();
   for (const path of files) {
     const id = path.replaceAll('\\', '/');
-    const frame = parseFrame(id, await readFile(join(root, id), 'utf8'));
-    assert.equal(frame.parent, id === 'base.html' ? null : 'base.html');
+    const html = await readFile(join(root, id), 'utf8');
+    const frame = parseFrame(id, html);
+    if (id === 'final.html') {
+      assert.equal(frame.parent, '03-整体侧边栏/D.html');
+      assert.equal(frames[id].status, 'adopt');
+      assert.equal((html.match(/data:image\/webp;base64,/g) || []).length, 4);
+      assert.doesNotMatch(html, /photos\/|ridge\.svg/);
+    } else {
+      assert.equal(frame.parent, id === 'base.html' ? null : 'base.html');
+    }
+    if (id === 'final.html' || id === '03-整体侧边栏/D.html') {
+      assert.match(html, /data:image\/svg\+xml;base64,/);
+    }
     assert.ok(frame.description && frame.title);
     groups.set(frame.group, (groups.get(frame.group) || 0) + 1);
     delete frames[frame.id];
   }
   assert.deepEqual(Object.keys(frames), []);
-  assert.deepEqual([...groups.values()].sort(), [1, 4, 4, 4]);
+  assert.deepEqual([...groups.values()].sort(), [2, 4, 4, 4]);
   await assert.rejects(writeDemo(root), { code: 'EEXIST' });
 });

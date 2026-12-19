@@ -59,8 +59,8 @@ test('the demo can start outside the checkout and an empty export only contains 
   const { dir, launch } = await workspace(t);
   const url = await launch('--demo');
   const board = await (await fetch(url + '/api/board')).json();
-  assert.equal(board.frames.length, 13);
-  assert.equal(board.frames.filter(frame => frame.status === 'adopt').length, 3);
+  assert.equal(board.frames.length, 14);
+  assert.equal(board.frames.filter(frame => frame.status === 'adopt').length, 4);
   const output = join(dir, 'blank.html');
   await run('export', '--blank', '--out', output);
   const blank = readPortable(await readFile(output, 'utf8'));

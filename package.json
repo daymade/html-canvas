@@ -25,6 +25,7 @@
     "test": "node --test test/*.test.mjs",
     "demo": "node bin/html-canvas.mjs --demo",
     "start": "node bin/html-canvas.mjs",
+    "docs:render": "node scripts/render-readme.mjs",
     "test:browser": "node --test test/browser.mjs"
   },
   "devDependencies": {

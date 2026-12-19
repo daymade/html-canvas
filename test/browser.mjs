@@ -52,7 +52,7 @@ async function exportPage(page, path) {
 
 test('the example fits on the canvas and the search field really filters rows', async t => {
   const { page } = await openBoard(t, true);
-  const frames = await visibleFrames(page, 13);
+  const frames = await visibleFrames(page, 14);
   for (const frame of await frames.all()) {
     const { x, y, width, height } = await frame.boundingBox();
     assert.ok(x >= -1 && y >= -1 && x + width <= 1441 && y + height <= 961);
@@ -62,8 +62,50 @@ test('the example fits on the canvas and the search field really filters rows', 
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   const field = sample.contentFrame().locator('input');
   await page.locator('#viewer').waitFor({ state: 'visible' });
-  await field.fill('团队');
+  await field.fill('收藏');
   assert.equal(await sample.contentFrame().locator('.row:visible').count(), 1);
+});
+
+test('the final journal works inside an exported board with the network off', async t => {
+  const { page, dir } = await openBoard(t, true);
+  await visibleFrames(page, 14);
+  const file = join(dir, 'journal.html');
+  await exportPage(page, file);
+  const requests = [];
+  page.on('request', req => { if (/^https?:/.test(req.url())) requests.push(req.url()); });
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  await visibleFrames(page, 14);
+  const frame = page.locator('[data-id="final.html"] iframe');
+  const box = await frame.boundingBox();
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await page.locator('#viewer').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#viewer-page').innerText(), '14 / 14');
+  const journal = frame.contentFrame();
+  await journal.locator('#cover img').waitFor();
+  const sources = await journal.locator('img').evaluateAll(async images => {
+    await Promise.all(images.map(img => img.decode()));
+    return new Set(images.filter(img => img.naturalWidth > 0).map(img => img.currentSrc)).size;
+  });
+  assert.equal(sources, 5);
+  const search = journal.getByRole('searchbox');
+  await search.fill('伊豆');
+  assert.equal(await journal.locator('#posts .entry').count(), 1);
+  await journal.locator('#posts [data-open="coast"]').click();
+  await journal.locator('#story p').first().waitFor();
+  assert.match(await journal.locator('#story').innerText(), /灯塔/);
+  await journal.locator('#save [data-save="coast"]').click();
+  await journal.locator('#back').click();
+  await journal.locator('[data-group="saved"]').click();
+  assert.equal(await journal.locator('#posts .entry').count(), 3);
+  await journal.getByRole('button', { name: '列表', exact: true }).click();
+  assert.equal(await journal.locator('#posts.list [data-save="coast"]').getAttribute('aria-pressed'), 'true');
+  await page.locator('#viewer-prev').click();
+  await page.locator('[data-id="03-整体侧边栏/D.html"].is-live').waitFor();
+  await page.locator('#viewer-next').click();
+  await search.press('Escape');
+  await page.locator('#viewer').waitFor({ state: 'hidden' });
+  assert.deepEqual(requests, []);
 });
 
 test('a saved file joins an open board, stays isolated, and survives two offline exports', async t => {
@@ -272,7 +314,7 @@ test('a conflict between two tabs never overwrites the earlier save without a ch
 
 test('Escape exits from inside an isolated prototype and returns to the previous view', async t => {
   const { page } = await openBoard(t, true);
-  const frames = await visibleFrames(page, 13);
+  const frames = await visibleFrames(page, 14);
   const frame = frames.first();
   const box = await frame.boundingBox();
   const before = await page.locator('#world').evaluate(el => el.style.transform);
@@ -280,7 +322,7 @@ test('Escape exits from inside an isolated prototype and returns to the previous
   await page.locator('#viewer').waitFor({ state: 'visible' });
   assert.ok((await frame.boundingBox()).width > box.width);
   const field = frame.contentFrame().locator('input');
-  await field.fill('团队');
+  await field.fill('收藏');
   await field.press('Escape');
   await page.locator('#viewer').waitFor({ state: 'hidden' });
   assert.equal(await page.locator('#world').evaluate(el => el.style.transform), before);
@@ -297,7 +339,7 @@ test('Escape exits from inside an isolated prototype and returns to the previous
 
 test('small-screen review lets a reader choose a version and return a pinned comment offline', async t => {
   const { page, dir } = await openBoard(t, true);
-  await visibleFrames(page, 13);
+  await visibleFrames(page, 14);
   const first = join(dir, 'demo.html');
   await exportPage(page, first);
   const phone = await page.context().browser().newPage({
@@ -307,7 +349,7 @@ test('small-screen review lets a reader choose a version and return a pinned com
   await phone.context().setOffline(true);
   await phone.goto(pathToFileURL(first).href);
   await phone.tap('#review-start');
-  assert.equal(await phone.locator('#viewer-page').innerText(), '1 / 13');
+  assert.equal(await phone.locator('#viewer-page').innerText(), '1 / 14');
   await phone.tap('#viewer-next');
   await phone.tap('#viewer-actions [data-status=adopt]');
   await phone.tap('#viewer-note');
@@ -316,7 +358,7 @@ test('small-screen review lets a reader choose a version and return a pinned com
   await phone.tap('#note-save');
   await phone.tap('#viewer-back');
   const data = await exportPage(phone, join(dir, 'returned.html'));
-  const choice = data.frames.find(f => f.id === '01-查找页面/A.html');
+  const choice = data.frames.find(f => f.id === '01-搜索手记/A.html');
   assert.equal(choice.status, 'adopt');
   assert.equal(choice.notes[0].text, '手机上把搜索按钮放大');
   await phone.close();

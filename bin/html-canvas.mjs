@@ -71,7 +71,7 @@ async function main(args) {
     return console.log(resolve(opts.output));
   }
   if (opts.demo) {
-    root = join(await mkdtemp(join(tmpdir(), 'html-canvas-')), '侧边栏');
+    root = join(await mkdtemp(join(tmpdir(), 'html-canvas-')), '山岚手记');
     await writeDemo(root);
   }
   const server = await startServer({ root, port: opts.port });

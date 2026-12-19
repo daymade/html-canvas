@@ -88,33 +88,33 @@ it('group titles drop numeric prefixes', () => {
 
 it('the bundled demo lays out without overlap', async t => {
   const board = await demo(t);
-  assert.equal(board.frames.length, 13);
+  assert.equal(board.frames.length, 14);
   const base = board.frames.find(f => f.id === 'base.html');
   assert.equal(base.width, 320);
   assert.equal(base.height, 620);
   assert.equal(base.group, '');
   const groups = new Map();
   for (const f of board.frames) {
-    if (f.id === 'base.html') continue;
+    if (f.id === 'base.html' || f.id === 'final.html') continue;
     assert.equal(f.parent, 'base.html');
-    assert.equal(f.width, 360);
+    assert.equal(f.width, 340);
     if (!groups.has(f.group)) groups.set(f.group, []);
     groups.get(f.group).push(f);
   }
-  assert.deepEqual([...groups.keys()], ['01-查找页面', '02-列表与图标', '03-整体侧边栏']);
+  assert.deepEqual([...groups.keys()], ['01-搜索手记', '02-列表与图标', '03-整体侧边栏']);
   assert.deepEqual([...groups.values()].map(g => g.length), [4, 4, 4]);
   assert.deepEqual([...groups.values()].map(g => g[0].height), [208, 208, 492]);
   for (const f of board.frames) {
     assert.ok(f.description.length > 0 && f.description.length <= 45, f.id + ' caption length');
   }
-  assert.equal(board.frames.filter(f => f.status === 'adopt').length, 3);
+  assert.equal(board.frames.filter(f => f.status === 'adopt').length, 4);
   assert.equal(board.frames.filter(f => f.status === 'reject').length, 1);
   assert.equal(board.frames.filter(f => f.status === 'keep').length, 9);
   assert.equal(board.frames.reduce((n, f) => n + f.notes.length, 0), 3);
 
   const L = api.computeLayout(board.frames);
   assertNoOverlap(L);
-  assert.deepEqual(L.heads.map(h => [h.number, h.title]), [[1, '查找页面'], [2, '列表与图标'], [3, '整体侧边栏']]);
+  assert.deepEqual(L.heads.map(h => [h.number, h.title]), [[1, '搜索手记'], [2, '列表与图标'], [3, '整体侧边栏']]);
   assert.equal(L.items.filter(i => i.anchorId).length, 1);
   const baseBox = L.byId.get('base.html');
   assert.equal(baseBox.x, C.PAD);
@@ -122,7 +122,13 @@ it('the bundled demo lays out without overlap', async t => {
     if (item.id === 'base.html') continue;
     assert.ok(item.x >= baseBox.x + baseBox.w + C.GUTTER - 1, item.id + ' sits right of the base');
   }
-  assert.equal(L.wires.filter(w => w.arrow).length, 12);
+  const final = L.byId.get('final.html');
+  assert.equal(final.parentId, '03-整体侧边栏/D.html');
+  assert.equal(final.depth, 2);
+  assert.deepEqual([final.nw, final.nh], [1180, 780]);
+  const panel = L.byId.get(final.parentId);
+  assert.ok(final.x > panel.x + panel.w, 'the finished page sits beyond the chosen panel');
+  assert.equal(L.wires.filter(w => w.arrow).length, 13);
   for (const w of L.wires) {
     if (w.d) assert.match(w.d, /^[MVHQLZC0-9\-. ]+$/);
   }

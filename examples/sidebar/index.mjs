@@ -1,10 +1,10 @@
 // The demo writes ordinary, editable HTML to a new directory.
-// Keep shared styles here so a theme change doesn't require editing 13 copies.
-import { mkdir, writeFile } from 'node:fs/promises';
+// Keep shared styles here so a theme change doesn't require editing every variant.
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 const options = [
-  ['01-查找页面', 208, [
+  ['01-搜索手记', 208, [
     ['A · 简洁搜索', '搜索入口和列表对齐，留出更多空间展示常用页面。'],
     ['B · 常驻快捷键', '输入前就能看到快捷键，鼠标和键盘用户都能快速开始。'],
     ['C · 底线输入框', '用一条细线划分搜索和列表，减少侧边栏里的色块。'],
@@ -17,10 +17,10 @@ const options = [
     ['D · 仅强调图标', '只给图标和文字上色，减少重复的视觉分隔。'],
   ]],
   ['03-整体侧边栏', 492, [
-    ['A · 暖色纸张', '用米色拉近阅读距离，更适合以文字为主的工作区。'],
-    ['B · 双栏导航', '工具集中在左侧竖栏，右侧保留当前项目的完整目录。'],
+    ['A · 暖色纸张', '用米色拉近阅读距离，适合以文字为主的手记。'],
+    ['B · 双栏导航', '工具集中在左侧竖栏，右侧保留手记的完整目录。'],
     ['C · 无边界列表', '减去卡片外框，把空间留给长标题和多级目录。'],
-    ['D · 浮动面板', '浮动白色面板区分导航和编辑区，延续浅绿色的选中态。'],
+    ['D · 浮动面板', '导航浮在浅绿色背景上，底部的山景呼应手记的主题。'],
   ]],
 ];
 
@@ -31,16 +31,14 @@ const paths = {
   home: 'm3 10 9-7 9 7v10H3zM9 20v-7h6v7',
   book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
   pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h4',
-  folder: 'M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z',
-  layers: 'm12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
-  chat: 'M6 3h12q3 0 3 3v9a3 3 0 0 1-3 3H9l-6 4V6a3 3 0 0 1 3-3Zm1 6h10M7 13h6',
-  pen: 'M4 20l1-5L17 3l4 4L9 19zM14 6l4 4M3 21h18',
-  check: 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0Zm5 0 3 3 5-6',
   clock: 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0ZM12 6v6l4 2',
   star: 'm12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
   inbox: 'M2 14 5 5h14l3 9v5H2zM2 14h6l2 2h4l2-2h6',
-  mountain: 'M2 18 9 6l4 7 3-5 6 10Z',
+  mountain: 'M2 18 9 6l7 12zm11-5 3-5 6 10h-6M7 11h4',
+  mark: 'M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-5Z',
+  waves: 'M2 7q2 2 5 0t5 0 5 0 5 0M2 12q2 2 5 0t5 0 5 0 5 0M2 17q2 2 5 0t5 0 5 0 5 0',
+  temple: 'm2 10 10-7 10 7H2zm3 0v10m14-10v10M3 20h18m-12 0v-6h6v6',
 };
 
 function icon(key) {
@@ -48,19 +46,17 @@ function icon(key) {
 }
 
 const pages = [
-  ['home', '工作台'], ['inbox', '收件箱', 3], ['book', '团队手册'],
-  ['folder', '产品迭代', 12], ['layers', '设计系统', 8],
-  ['grid', '界面设计评审', 24], ['check', '本周任务', 6],
-  ['chat', '用户访谈', 9], ['pen', '研究笔记'], ['clock', '会议记录'],
-  ['star', '灵感收藏'], ['pages', '归档'],
+  ['book', '全部手记', 4], ['mark', '我的收藏', 2],
+  ['mountain', '山野徒步', 2], ['waves', '海岸公路', 1], ['temple', '古都漫步', 1],
+  ['pages', '上高地的清晨'], ['pages', '向着灯塔的公路'], ['pages', '林间的红屋顶'],
 ];
 
 function list(group, variant) {
-  const entries = group === 1 ? pages.slice(0, 4) : group === 2 ? pages.slice(2, 8) : pages;
+  const entries = group === 1 ? pages.slice(0, 4) : group === 2 ? pages.slice(0, 5) : pages;
   return entries.map(([key, label, count]) => {
-    const active = key === 'grid' ? 'aria-current="page"' : '';
-    const heading = group === 1 || group === 2 ? '' : key === 'folder' ? '<h2>项目空间</h2>' :
-      key === 'pen' ? '<h2>我的资料</h2>' : '';
+    const active = group !== 1 && key === (group === 2 ? 'mountain' : 'book') ? 'aria-current="page"' : '';
+    const heading = group === 1 || group === 2 ? '' : key === 'mountain' ? '<h2>专题</h2>' :
+      label === '上高地的清晨' ? '<h2>最近阅读</h2>' : '';
     const counter = count && !(group === 2 && variant === 3) ? `<small>${count}</small>` : '';
     return `${heading}<button class="row" ${active}>${icon(key)}${label}${counter}</button>`;
   }).join('\n');
@@ -73,7 +69,7 @@ svg { width:17px; height:17px; stroke:currentColor; stroke-width:1.65; fill:none
 header, label, button { display:flex; align-items:center; gap:10px }
 header { height:36px; font-size:16px; font-weight:620; margin:0 8px 7px }
 header svg:last-child { margin-left:auto; opacity:.64 }
-.logo { background:#304c42; color:white; width:22px; height:22px; display:grid; place-items:center; border-radius:6px }
+.logo { background:#1c503e; color:white; width:22px; height:22px; display:grid; place-items:center; border-radius:6px }
 .logo svg { width:18px; height:18px; stroke-width:2 }
 label { height:34px; margin:0 0 8px; border-radius:7px; padding:0 10px; background:#e9e8e2; color:#66675f; cursor:text }
 input { min-width:0; width:100%; color:#222; background:transparent; border:0; outline:none; font:inherit }
@@ -89,16 +85,16 @@ h2 { font-size:11px; letter-spacing:.07em; font-weight:500; margin:14px 10px 5px
 `;
 
 const styles = [
-  ['body { padding:18px 13px; background:white } button { height:34px } h2 { margin-top:23px }'],
+  ['body { padding:22px 15px; background:white } button { height:45px } h2 { margin-top:32px; font-size:13px } button[aria-current] { background:#efeee9; color:#333531 } header { margin-bottom:16px }'],
   [
     'label { background:#fff; border:1px solid #deded7 }',
-    'label { background:#e7e6de }',
+    'label { background:#f1f2ed; border:1px solid #e6e8df; border-radius:9px }',
     'label { background:none; border-radius:0; border-bottom:1px solid #bdbdb3 }',
     'label { justify-content:center; background:white; border-radius:30px } input { width:70px } label:focus-within input { width:100% }',
   ],
   [
     'button[aria-current] { border-radius:0; border-left:3px solid #317456; background:#e8e9e0; padding-left:7px }',
-    'button { border-radius:10px } button[aria-current] { background:#d4e8da; color:#195b3c }',
+    'button { border-radius:10px } button[aria-current] { background:#dceee3; color:#1c503e }',
     'button { border-radius:20px } button[aria-current] { background:#20211d; color:white }',
     'button[aria-current] { color:#236649; background:transparent } button[aria-current] svg { stroke-width:2.6 }',
   ],
@@ -106,7 +102,7 @@ const styles = [
     'body { background:#f9f2df; color:#5e4a35 } .logo { background:#9a7136 } label { background:#ede4cc } button[aria-current] { background:#e8d8b6; color:#644418 }',
     'body { background:#fff; padding-left:68px } aside { display:flex; flex-direction:column; align-items:center; position:absolute; top:0; bottom:0; left:0; padding:24px 15px; background:#eee; gap:24px } aside svg:first-child { color:#376b58 } label { background:#f5f5f5 } button[aria-current] { background:#ebeaee; color:#3b3744 }',
     'body { background:#f7f6f2 } button[aria-current] { color:#292b29; background:#e6e6df } label { border:1px solid #dddcd5; background:transparent }',
-    'body { background:#d6e0d9; padding:12px 32px } main { padding:9px 12px; border-radius:15px; box-shadow:0 8px 18px #19392920; background:white } button { border-radius:7px } label { background:#f3f3ef } button[aria-current] { background:#32684d; color:white }',
+    'body { background:#dce7de; padding:14px 37px } main { padding:12px 13px 0; border-radius:17px; box-shadow:0 8px 18px #19392920; background:#fffefa; height:464px; overflow:hidden; position:relative } button { border-radius:8px; height:28px } label { background:#f1f2ed } button[aria-current] { background:#225d45; color:white } h2 { margin-top:10px } .ridge { position:absolute; inset:auto 0 0; width:100%; height:83px; object-fit:cover; object-position:50% 66%; pointer-events:none }',
   ],
 ];
 
@@ -135,10 +131,10 @@ if (search) {
 }
 `;
 
-function page(group, variant, title, height, description) {
-  const header = `<header><span class="logo">${icon('mountain')}</span>山岚工作室 ${icon('arrow')}${icon('panel')}</header>`;
+function page(group, variant, title, height, description, ridge) {
+  const header = `<header><span class="logo">${icon('mountain')}</span>山岚手记 ${icon('arrow')}${icon('panel')}</header>`;
   const hint = group === 1 && variant === 1 || group === 3 ? '<kbd>⌘ K</kbd>' : '';
-  const search = `<label>${icon('search')}<input type="search" placeholder="查找页面" aria-label="查找页面">${hint}</label>`;
+  const search = `<label>${icon('search')}<input type="search" placeholder="搜索手记" aria-label="搜索手记">${hint}</label>`;
   const rail = group === 3 && variant === 1
     ? `<aside>${['grid', 'home', 'inbox', 'star', 'clock'].map(icon).join('')}</aside>` : '';
   return `<!doctype html>
@@ -146,13 +142,14 @@ function page(group, variant, title, height, description) {
 <head>
 <meta charset="utf-8">
 <title>${title}</title>
-<meta name="canvas-width" content="${group ? 360 : 320}">
+<meta name="canvas-width" content="${group ? 340 : 320}">
 <meta name="canvas-height" content="${height}">
 ${group ? '<meta name="canvas-parent" content="base.html">' : ''}
 <meta name="canvas-description" content="${description}">
 <style>${css}
 ${group === 1 ? 'button { height:34px }' : ''}
-${group === 3 ? 'button { height:25px } h2 { margin-top:9px }' : ''}
+${group === 2 ? 'button { height:36px }' : ''}
+${group === 3 ? 'button { height:32px } h2 { margin-top:15px }' : ''}
 ${styles[group][variant]}
 </style>
 </head>
@@ -162,11 +159,27 @@ ${rail}
 ${group === 0 || group === 3 ? header : ''}
 ${group !== 2 ? search : ''}
 ${list(group, variant)}
-<p id="empty" hidden>没有匹配的页面</p>
+<p id="empty" hidden>没有匹配的手记</p>
+${group === 3 && variant === 3 ? '<img class="ridge" src="' + ridge + '" alt="">' : ''}
 </main>
 <script>${interactions}</script>
 </body>
 </html>`;
+}
+
+async function asset(file, mime) {
+  const data = await readFile(new URL(file, import.meta.url));
+  return 'data:image/' + mime + ';base64,' + data.toString('base64');
+}
+
+// Keep the example editable as plain HTML, then inline its artwork for sandboxed previews.
+async function journal(ridge) {
+  let html = await readFile(new URL('journal.html', import.meta.url), 'utf8');
+  for (const name of ['azusa', 'coast', 'cabin', 'autumn']) {
+    const file = 'photos/' + name + '.webp';
+    html = html.replaceAll(file, await asset(file, 'webp'));
+  }
+  return html.replaceAll('ridge.svg', ridge);
 }
 
 // Call with an empty, disposable folder. Every write is exclusive.
@@ -176,19 +189,23 @@ export async function writeDemo(root) {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, text, { flag: 'wx' });
   }
-  await save('base.html', page(0, 0, '侧边栏 · 原稿', 620, '保留现有目录，分别比较搜索、选中态和面板样式。'));
+  const ridge = await asset('ridge.svg', 'svg+xml');
+  await save('base.html', page(0, 0, '侧栏初稿', 620, '保留原稿，单独比较搜索、选中态和侧栏布局。'));
   const frames = {
-    'base.html': { notes: [{ id: 'scope', text: '先看搜索和选中态，最后再选整体风格。', x: 0.12, y: 0.12 }] },
+    'base.html': { notes: [{ id: 'scope', text: '搜索有点难找。先改搜索，再看列表和侧栏。', x: 0.12, y: 0.12 }] },
   };
   for (const [i, [group, height, variants]] of options.entries()) {
     for (const [j, [title, description]] of variants.entries()) {
       const id = group + '/' + 'ABCD'[j] + '.html';
-      await save(id, page(i + 1, j, title, height, description));
+      await save(id, page(i + 1, j, title, height, description, ridge));
       if (j === [1, 1, 3][i]) frames[id] = { status: 'adopt' };
       if (i === 0 && j === 3) frames[id] = { status: 'reject' };
-      if (i === 0 && j === 1) frames[id].notes = [{ id: 'key', text: '保留这个快捷键！', x: 0.85, y: 0.15 }];
-      if (i === 2 && j === 3) frames[id].notes = [{ id: 'combine', text: '下一版试试配上第二组的浅绿选中态。', x: 0.74, y: 0.59 }];
+      if (i === 0 && j === 1) frames[id].notes = [{ id: 'key', text: '保留 ⌘ K，方便随时搜索。', x: 0.85, y: 0.15 }];
+      if (i === 2 && j === 3) frames[id].notes = [{ id: 'combine', text: '用第二组的浅绿选中行，保留浮动面板。', x: 0.74, y: 0.59 }];
     }
   }
+  // The three chosen components lead to a full page beside the comparison grid.
+  await save('final.html', await journal(ridge));
+  frames['final.html'] = { status: 'adopt', x: 2090, y: 672 };
   await save('.html-canvas/state.json', JSON.stringify({ version: 1, frames }, null, 2) + '\n');
 }

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HTML Canvas · docs cover</title>
+<style>
+* { box-sizing:border-box; }
+:root { font:500 24px/1.25 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; color:#21201e; }
+body { margin:0; width:1280px; height:942px; position:relative; overflow:hidden; background:#f7f5ef radial-gradient(#d9d4ca 1.35px,transparent 1.55px) 7px 7px/25px 25px; }
+header { position:absolute; top:43px; left:52px; right:52px; display:flex; align-items:center; gap:20px; }
+.logo { width:60px; height:60px; display:grid; place-items:center; background:#1c1b1c; border-radius:17px; color:white; }
+h1 { font-size:62px; font-weight:700; line-height:1; letter-spacing:-3px; margin:0; }
+.stats { display:flex; margin-left:auto; gap:17px; align-items:center; font-size:24px; color:#615c55; letter-spacing:-.4px; }
+.stats b { font-weight:640; color:#332f2a; }
+.stats svg { width:38px; height:16px; fill:none; stroke:#8067d6; stroke-width:2.2; }
+.preview,.snippet { overflow:hidden; border-radius:15px; background:white; box-shadow:0 2px 3px #30231209,0 9px 21px -6px #4d3f2c1e; }
+.preview { position:absolute; border-radius:17px; box-shadow:0 0 0 1.5px #d6d3cc,0 3px 6px #2c25180c,0 15px 34px -16px #423d2f38; }
+.draft { top:191px; left:52px; width:320px; }
+.result { top:151px; right:52px; width:296px; box-shadow:0 0 0 2px #408963,0 3px 6px #2c25180c,0 16px 42px -16px #25482e45; }
+.filename { display:flex; align-items:center; gap:10px; padding:0 16px; height:50px;
+  font:550 20px ui-monospace,"SF Mono",monospace; border-bottom:1px solid #e7e5df; }
+.filename small { margin-left:auto; font:500 17px system-ui; color:#7d796f; }
+.result small { color:#166741; }
+.filename svg { width:21px; height:21px; fill:none; stroke:#948d81; stroke-width:1.8; }
+.result svg { stroke:#247852; }
+#draft { width:320px; height:620px; }
+.page { height:693px; overflow:hidden; }
+#final { width:1180px; height:651px; transform:scale(1.065); transform-origin:top left; }
+.snippet { position:absolute; width:332px; left:487px; box-shadow:0 0 0 1.6px #61a080,0 2px 6px #1d593614,0 12px 21px -9px #25482e21; }
+.caption { display:flex; padding:0 14px; align-items:center; gap:10px; font-size:22px; font-weight:580; height:52px; letter-spacing:-.45px; }
+.caption .number { font:510 17px/24px system-ui; width:25px; color:#383632; border-radius:50%; border:1.5px solid currentColor; text-align:center; }
+.pick { margin-left:auto; display:flex; align-items:center; gap:4px; padding:3px 7px; background:#247852; color:#fff; border-radius:6px; font:600 17px/1.1 system-ui; }
+.pick svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.3; }
+.fragment { position:relative; overflow:hidden; background:#fff; }
+iframe { display:block; border:0; }
+.fragment iframe { position:absolute; top:0; left:0; width:340px; height:208px; transform-origin:top left; pointer-events:none; }
+#search { top:177px; }
+#search .fragment { height:54px; }
+#search iframe { width:332px; background:white; }
+#rows { top:392px; }
+#rows .fragment { height:108px; }
+#rows iframe { top:-48px; width:332px; }
+#panel { top:640px; }
+#panel .fragment { height:179px; }
+#panel iframe { top:-304px; height:492px; width:332px; }
+.wires { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.pin { position:absolute; top:307px; left:552px; transform:rotate(-3.6deg); background:#ffe3ec; border:1.6px solid #ea83ac;
+  border-radius:6px; padding:10px 17px; box-shadow:0 6px 12px #a3205318; font:500 21px/1.3 -apple-system,"PingFang SC",sans-serif; color:#8b3156; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+    <circle cx="7" cy="5" r="2.2"/><circle cx="7" cy="19" r="2.2"/><circle cx="17" cy="10" r="2.2"/>
+    <path d="M7 7.2v9.6M17 12.2C17 17 10 14 8 17.2"/>
+  </svg></div>
+  <h1>HTML Canvas</h1>
+  <div class="stats">
+    <span><b>12</b> <span id="options">variants</span></span>
+    <svg viewBox="0 0 38 16"><path d="M1 8h34M28 1l7 7-7 7"/></svg>
+    <span><b>3</b> <span id="choices">picks</span></span>
+    <svg viewBox="0 0 38 16"><path d="M1 8h34M28 1l7 7-7 7"/></svg>
+    <span><b>1</b> <span id="result">sidebar</span></span>
+  </div>
+</header>
+<section class="preview draft">
+  <div class="filename">
+    <svg viewBox="0 0 22 22"><path d="M5 1.5h8l5 5v14H4v-19ZM13 2v5h5M7 10h7M7 14h6"/></svg>
+    base.html <small id="before">Original</small>
+  </div>
+  <iframe sandbox="allow-scripts" id="draft" title="Original sidebar"></iframe>
+</section>
+<main class="preview result">
+  <div class="filename">
+    <svg viewBox="0 0 22 22"><path d="M5 1.5h8l5 5v14H4v-19ZM13 2v5h5M9 10l-2.5 2.5L9 15m4-5 2.5 2.5L13 15"/></svg>
+    final.html <small id="after">Final</small>
+  </div>
+  <div class="page"><iframe sandbox="allow-scripts" title="Selected sidebar" id="final"></iframe></div>
+</main>
+<template id="source">
+  <section class="snippet">
+    <div class="caption"><span class="number"></span><span class="title"></span><span class="pick">
+      <svg viewBox="0 0 20 20"><path d="m2 10 5 5L18 4"/></svg><span></span>
+    </span></div>
+    <div class="fragment"><iframe sandbox="allow-scripts"></iframe></div>
+  </section>
+</template>
+<svg class="wires" viewBox="0 0 1280 942" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <g stroke="#7854da" stroke-width="2.5">
+    <path d="M372 332 C426 332 408 256 476 256 H483 M474 249l9 7-9 7"/>
+    <path d="M372 380 C435 380 414 497 473 497 H483 M474 490l9 7-9 7"/>
+    <path d="M372 707 C430 707 407 787 475 787 H483 M474 780l9 7-9 7"/>
+    <path d="M819 256 C880 256 866 317 943 317 H959 M950 310l9 7-9 7"/>
+    <path d="M819 497 C880 497 860 371 950 371 H959 M950 364l9 7-9 7"/>
+    <path d="M819 787 C865 787 879 832 944 832 H951 M942 825l9 7-9 7"/>
+  </g>
+  <g fill="#7854da" stroke="white" stroke-width="2">
+    <circle cx="372" cy="332" r="6"/><circle cx="372" cy="380" r="6"/><circle cx="372" cy="707" r="6"/>
+    <circle cx="819" cy="256" r="6"/><circle cx="819" cy="497" r="6"/><circle cx="819" cy="787" r="6"/>
+  </g>
+  <path d="M755 270C755 297 710 294 707 331" stroke="#dc7299" stroke-width="2"/>
+  <circle cx="755" cy="270" fill="#e45688" r="6" stroke="#fff" stroke-width="2"/>
+</svg>
+<div class="pin" id="annotation">Keep the shortcut.</div>
+<script>
+const zh = new URLSearchParams(location.search).has('zh');
+const fragments = [
+  ['search', 'B', 'Search', '搜索入口'],
+  ['rows', 'B', 'Active row', '选中状态'],
+  ['panel', 'D', 'Floating panel', '浮动侧栏'],
+];
+for (const [i, [id, pick, en, cn]] of fragments.entries()) {
+  const node = document.querySelector('#source').content.firstElementChild.cloneNode(true);
+  node.id = id;
+  node.querySelector('.number').textContent = i + 1;
+  node.querySelector('.pick span').textContent = pick;
+  node.querySelector('.title').textContent = zh ? cn : en;
+  node.querySelector('iframe').title = en;
+  document.body.insertBefore(node, document.querySelector('.wires'));
+}
+if (zh) {
+  document.documentElement.lang = 'zh-CN';
+  for (const [id, text] of Object.entries({
+    options:'种方案', choices:'处取舍', result:'个侧栏', before:'原稿', after:'定稿', annotation:'保留这个快捷键。'
+  })) document.getElementById(id).textContent = text;
+}
+</script>
+</body>
+</html>
