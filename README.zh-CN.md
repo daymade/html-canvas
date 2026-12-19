@@ -2,7 +2,7 @@
 
 把一组可以交互的 HTML 原型放在同一张画布上。AI 写文件，你在画布上选方案、贴批注。下一轮，AI 能读到你选了哪个版本、具体指的是哪一处。
 
-[English](README.md) · [Agent Skill](skills/html-canvas/SKILL.md) · [MIT](LICENSE)
+[English](README.md) · [Agent Skill](skills/html-canvas/SKILL.md) · [文件格式与 API](docs/format.md) · [MIT](LICENSE)
 
 ![侧边栏设计评审，其中三组方案从同一份原稿分支](docs/sidebar.png)
 
@@ -17,6 +17,8 @@ npm run demo
 ```
 
 示例在临时目录里生成一份原稿和十二个变体。试着双击搜索方案，在输入框里输入「团队」，再回到画布，选出一种搜索框和一种列表样式。示例可随意改动，下次启动会得到一份新的副本。
+
+滚轮缩放，拖动空白处平移，点分组标题聚焦这一组。双击原型或点「逐张看」可以操作真实页面、切换方案和标记决定。选择「批注」后点页面上的具体位置，写完保存。按 Esc 或点「返回画布」回到全览。
 
 ## 用在自己的项目里
 

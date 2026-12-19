@@ -744,6 +744,7 @@
     renderMode();
     renderHeads();
     renderFrames();
+    renderViewer();
     renderWires();
     renderMini();
     applyCamera();
@@ -1099,7 +1100,7 @@
     if (state.placing === frameId) { endPlacing(); return; }
     state.placing = frameId;
     selectNote(null, null);
-    setInteracting(null);
+    renderViewer();
     frameEls.forEach(function (rec, id) { rec.root.classList.toggle('is-placing', id === frameId); });
     d.body.classList.add('is-placing');
     toast('在预览里点一下要批注的位置，按 Esc 取消');
@@ -1109,6 +1110,7 @@
     state.placing = null;
     frameEls.forEach(function (rec) { rec.root.classList.remove('is-placing'); });
     d.body.classList.remove('is-placing');
+    renderViewer();
   }
 
   function addNoteAt(frame, clientX, clientY) {
@@ -1126,22 +1128,52 @@
 
   var beforePreview = null;
 
+  function orderedFrames() {
+    return [...state.layout.items].sort((a, b) =>
+      (Number(!!b.anchorId) - Number(!!a.anchorId)) || a.y - b.y || a.x - b.x);
+  }
+
+  function stepFrame(delta) {
+    const frames = orderedFrames();
+    if (!frames.length || state.editing) return;
+    const current = frames.findIndex(f => f.id === state.interacting);
+    setInteracting(frames[(current + delta + frames.length) % frames.length].id);
+  }
+
+  function renderViewer() {
+    $('review-start').hidden = !state.board.frames.length;
+    const frame = find(state.interacting);
+    if (!frame) return;
+    const frames = orderedFrames();
+    const position = frames.findIndex(f => f.id === frame.id) + 1;
+    $('viewer-page').textContent = position + ' / ' + frames.length;
+    $('viewer-title').textContent = frameEls.get(frame.id).title.textContent;
+    $('viewer-size').textContent = frame.width + ' × ' + frame.height;
+    for (const button of $('viewer-actions').querySelectorAll('[data-status]')) {
+      button.setAttribute('aria-pressed', String(frame.status === button.dataset.status));
+    }
+    $('viewer-note').setAttribute('aria-pressed', String(state.placing === frame.id));
+    $('viewer-note').textContent = state.placing === frame.id ? '取消' : '批注';
+  }
+
   function frameCamera(id) {
     var box = boxOf(id);
     if (!box) return;
     var width = box.nw * box.scale, height = box.nh * box.scale;
     var margin = window.innerWidth < 580 ? 10 : 26;
+    const top = $('viewer').getBoundingClientRect().bottom + 14;
     var scale = Math.min((window.innerWidth - 2 * margin) / width,
-      (window.innerHeight - 72 - margin) / height, Math.max(1.45, 1 / box.scale));
+      (window.innerHeight - top - margin) / height, Math.max(1.45, 1 / box.scale));
     setCamera({
       scale: scale,
       x: Math.round(window.innerWidth / 2 - (box.x + box.w / 2) * scale),
-      y: Math.round((window.innerHeight + 72 - margin) / 2 - (box.y + box.barH + height / 2) * scale)
+      y: Math.round((window.innerHeight + top - margin) / 2 - (box.y + box.barH + height / 2) * scale)
     });
   }
 
   function setInteracting(id) {
-    if (state.interacting === id) return;
+    if (state.interacting === id || state.editing) return;
+    if (state.placing) endPlacing();
     var previous = frameEls.get(state.interacting);
     if (previous) previous.root.classList.remove('is-live');
     var rec = frameEls.get(id), frame = find(id);
@@ -1161,8 +1193,7 @@
     state.autoFit = false;
     if (!rec.mounted) mount(rec, frame);
     rec.root.classList.add('is-live');
-    $('viewer-title').textContent = rec.title.textContent;
-    $('viewer-size').textContent = frame.width + ' × ' + frame.height;
+    renderViewer();
     frameCamera(id);
   }
 
@@ -1416,7 +1447,13 @@
   function onPointerDown(event) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (state.editing) { $('note-input').focus(); return; }
-    if (state.interacting) { setInteracting(null); return; }
+    if (state.interacting) {
+      if (state.placing && event.target.closest('.frame-view')) {
+        event.preventDefault();
+        addNoteAt(find(state.interacting), event.clientX, event.clientY);
+      } else setInteracting(null);
+      return;
+    }
     if (event.target.closest('.head')) return;
     if (state.selected && !event.target.closest('.note, .pin')) selectNote(null, null);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1424,13 +1461,8 @@
     if (pointers.size > 2) return;
 
     var target = event.target;
-    if (target.closest && target.closest('button, input, textarea, a')) {
-      if (state.interacting) setInteracting(null);
-      return;
-    }
+    if (target.closest('button, input, textarea, a')) return;
     var frameEl = targetFrame(target);
-    if (state.interacting && (!frameEl || frameEl.dataset.id !== state.interacting)) setInteracting(null);
-    if (frameEl && frameEl.classList.contains('is-live')) return;
 
     if (state.placing && (!frameEl || frameEl.dataset.id !== state.placing)) endPlacing();
     if (state.placing && frameEl && frameEl.dataset.id === state.placing) {
@@ -1472,6 +1504,7 @@
     if (list.length < 2) return;
     drag = null;
     pinch = {
+      origin: { ...state.camera },
       dist: Math.max(1, Math.hypot(list[0].x - list[1].x, list[0].y - list[1].y)),
       scale: state.camera.scale,
       cx: (list[0].x + list[1].x) / 2,
@@ -1485,7 +1518,7 @@
       var list = Array.from(pointers.values());
       var dist = Math.max(1, Math.hypot(list[0].x - list[1].x, list[0].y - list[1].y));
       var cx = (list[0].x + list[1].x) / 2, cy = (list[0].y + list[1].y) / 2;
-      var cam = zoomAt(state.camera, pinch.cx, pinch.cy, pinch.scale * (dist / pinch.dist));
+      var cam = zoomAt(pinch.origin, pinch.cx, pinch.cy, pinch.scale * (dist / pinch.dist));
       cam.x += cx - pinch.cx;
       cam.y += cy - pinch.cy;
       state.autoFit = false;
@@ -1525,6 +1558,9 @@
     drag = null;
     d.body.classList.remove('is-dragging');
     try { stage.releasePointerCapture(event.pointerId); } catch (e) { /* not captured */ }
+    if (!current.moved && current.kind === 'frame' && event.type === 'pointerup' && event.pointerType === 'touch') {
+      setInteracting(current.id);
+    }
     if (current.moved && current.kind === 'frame') {
       var f = find(current.id);
       if (f) { f.x = current.box.x; f.y = current.box.y; commit(f.id, { x: f.x, y: f.y }); }
@@ -1572,7 +1608,11 @@
       else if (state.selected) selectNote(null, null);
       return;
     }
-    if (state.interacting) return;
+    if (state.interacting) {
+      if (event.key === 'ArrowLeft') stepFrame(-1);
+      if (event.key === 'ArrowRight') stepFrame(1);
+      return;
+    }
     if (event.key === ' ' && !event.repeat &&
         !(event.target && event.target.closest && event.target.closest('button, input, textarea, a'))) {
       state.spaceDown = true;
@@ -1614,6 +1654,15 @@
       else if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); finishNote(true); }
     });
     $('conflict').addEventListener('cancel', event => event.preventDefault());
+    $('review-start').addEventListener('click', () => stepFrame(1));
+    $('viewer-prev').addEventListener('click', () => stepFrame(-1));
+    $('viewer-next').addEventListener('click', () => stepFrame(1));
+    $('viewer-actions').addEventListener('click', function(event) {
+      if (!state.interacting || state.editing) return;
+      const rec = frameEls.get(state.interacting);
+      if (event.target.id === 'viewer-note') beginPlacing(state.interacting);
+      else if (event.target.dataset.status) rec.btns[event.target.dataset.status].click();
+    });
     $('viewer-back').addEventListener('click', function () { setInteracting(null); });
     window.addEventListener('message', function(event) {
       if (event.data !== 'html-canvas:exit' || !state.interacting) return;

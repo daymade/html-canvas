@@ -61,6 +61,7 @@ test('the example fits on the canvas and the search field really filters rows', 
   const box = await sample.boundingBox();
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   const field = sample.contentFrame().locator('input');
+  await page.locator('#viewer').waitFor({ state: 'visible' });
   await field.fill('团队');
   assert.equal(await sample.contentFrame().locator('.row:visible').count(), 1);
 });
@@ -68,7 +69,7 @@ test('the example fits on the canvas and the search field really filters rows', 
 test('a saved file joins an open board, stays isolated, and survives two offline exports', async t => {
   const { page, root, dir, fetchBoard } = await openBoard(t);
   const source = `<title>First &amp; $&amp; &lt;img&gt;</title>
-    <script>document.body?.remove(); try { parent.document.title = "unsafe" } catch {}</script>
+    <script>try { parent.document.title = "unsafe" } catch {}</script>
     <button onclick="this.textContent='clicked'">Try</button>`;
   await writeFile(join(root, 'A.html'), source);
   await visibleFrames(page, 1);
@@ -77,18 +78,19 @@ test('a saved file joins an open board, stays isolated, and survives two offline
   await files.setInputFiles({ name: 'B.html', mimeType: 'text/html', buffer: Buffer.from('<title>Second</title>') });
   await visibleFrames(page, 2);
   assert.equal((await fetchBoard()).frames.length, 2);
-  await page.context().setOffline(false);
   const first = join(dir, 'first.html');
   const data = await exportPage(page, first);
   assert.equal(data.frames.find(f => f.id === 'A.html').html, source);
   await page.context().setOffline(true);
   await page.goto(pathToFileURL(first).href);
   await visibleFrames(page, 2);
-  await files.setInputFiles({ name: 'C.html', mimeType: 'text/html', buffer: Buffer.from('<title>Offline</title>') });
+  await files.setInputFiles({ name: 'C.html', mimeType: 'text/html', buffer: Buffer.from('<title>Offline</title><meta name="canvas-description" content="A > B"><meta name="canvas-width" content="375">') });
   await visibleFrames(page, 3);
   const second = join(dir, 'second.html');
   const edited = await exportPage(page, second);
   assert.equal(edited.frames.length, 3);
+  assert.equal(edited.frames.find(f => f.id === 'C.html').description, 'A > B');
+  assert.equal(edited.frames.find(f => f.id === 'C.html').width, 375);
   assert.equal(edited.frames.find(f => f.id === 'A.html').html, source);
   await page.goto(pathToFileURL(second).href);
   await visibleFrames(page, 3);
@@ -207,4 +209,31 @@ test('Escape exits from inside an isolated prototype and returns to the previous
     const rect = await page.locator(id).boundingBox();
     assert.ok(rect.x >= 0 && rect.x + rect.width <= 390);
   }
+});
+
+test('small-screen review lets a reader choose a version and return a pinned comment offline', async t => {
+  const { page, dir } = await openBoard(t, true);
+  await visibleFrames(page, 13);
+  const first = join(dir, 'demo.html');
+  await exportPage(page, first);
+  const phone = await page.context().browser().newPage({
+    viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+  });
+  phone.setDefaultTimeout(6000);
+  await phone.context().setOffline(true);
+  await phone.goto(pathToFileURL(first).href);
+  await phone.tap('#review-start');
+  assert.equal(await phone.locator('#viewer-page').innerText(), '1 / 13');
+  await phone.tap('#viewer-next');
+  await phone.tap('#viewer-actions [data-status=adopt]');
+  await phone.tap('#viewer-note');
+  await phone.locator('.is-live .frame-view').tap();
+  await phone.fill('#note-input', '手机上把搜索按钮放大');
+  await phone.tap('#note-save');
+  await phone.tap('#viewer-back');
+  const data = await exportPage(phone, join(dir, 'returned.html'));
+  const choice = data.frames.find(f => f.id === '01-查找页面/A.html');
+  assert.equal(choice.status, 'adopt');
+  assert.equal(choice.notes[0].text, '手机上把搜索按钮放大');
+  await phone.close();
 });

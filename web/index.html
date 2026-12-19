@@ -30,9 +30,21 @@
   <span class="strip-mode" id="strip-mode" hidden></span>
 </header>
 
+<button type="button" id="review-start" hidden>逐张看 →</button>
 <div id="viewer" hidden>
   <button id="viewer-back" type="button">← 返回画布</button>
-  <span id="viewer-title"></span><span id="viewer-size"></span><kbd>Esc</kbd>
+  <span id="viewer-title"></span><span id="viewer-size"></span>
+  <div id="viewer-nav">
+    <button id="viewer-prev" aria-label="上一张" type="button">‹</button>
+    <span id="viewer-page"></span>
+    <button id="viewer-next" aria-label="下一张" type="button">›</button>
+  </div>
+  <div id="viewer-actions">
+    <button data-status="adopt" type="button">采纳</button>
+    <button data-status="reject" type="button">弃用</button>
+    <button data-status="keep" type="button">保留</button>
+    <button id="viewer-note" type="button">批注</button>
+  </div><kbd>Esc</kbd>
 </div>
 
 <div class="toolbar" id="toolbar" role="toolbar" aria-label="画布控制">

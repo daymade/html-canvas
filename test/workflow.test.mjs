@@ -62,6 +62,7 @@ test('write HTML, review a version, read feedback, then add a child without losi
   const page = await readFile(snapshot, 'utf8');
   assert.ok(isPortable(page));
   assert.ok(page.includes(note.text));
+  assert.equal((await run('feedback', snapshot)).stdout, (await run('feedback', root)).stdout);
   assert.equal((await board()).frames.length, 2, 'an export must not become its own frame');
   await assert.rejects(run('export', root, '--out', join(root, id)));
   assert.equal(await readFile(join(root, id), 'utf8'), original);

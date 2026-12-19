@@ -2,7 +2,7 @@
 
 Review working HTML prototypes side by side. Your coding agent writes files, you choose variants and pin feedback, and the agent reads those decisions back before the next iteration.
 
-[简体中文](README.zh-CN.md) · [Agent Skill](skills/html-canvas/SKILL.md) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · [Agent Skill](skills/html-canvas/SKILL.md) · [File format and API](docs/format.md) · [MIT](LICENSE)
 
 ![A sidebar review with an original design, three groups of variants, and pinned notes](docs/sidebar.png)
 
@@ -17,6 +17,8 @@ npm run demo
 ```
 
 The demo opens a temporary copy of an original sidebar and twelve variations. Double-click a search variant, type `团队` to try the filter, then return to the canvas. Pick your favorite search field and selection style separately. Restarting the demo gives you a fresh copy.
+
+Scroll to zoom, drag the background to pan, or click a group heading to focus it. Double-click a prototype or use **逐张看** to interact, move between versions and record a decision. Choose **批注**, click a point and save a comment. Press Esc or use **返回画布** to return. The viewer currently uses Simplified Chinese.
 
 ## Review your own prototypes
 
