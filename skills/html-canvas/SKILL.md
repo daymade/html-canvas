@@ -30,4 +30,4 @@ Run `html-canvas feedback ./prototypes` to read the latest decisions, or read th
 
 Use the chosen version as the parent of the next iteration, make the requested changes in a new file, and verify it appears on the board. Keep a rejected version for comparison. When a decision is ambiguous, identify the specific choice the user still needs to make.
 
-An exported HTML is a separate snapshot containing the prototypes and comments. Offline edits travel with a new export and do not update the live directory.
+An exported HTML is a separate snapshot containing the prototypes and comments. Offline edits travel with a new export. Use `html-canvas feedback review.html` on the returned file to read those decisions without running the viewer or modifying the live board.

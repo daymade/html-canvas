@@ -4,13 +4,30 @@
   "type": "module",
   "description": "A local review canvas for working HTML prototypes, with feedback your coding agent can read.",
   "license": "MIT",
-  "bin": { "html-canvas": "bin/html-canvas.mjs" },
+  "bin": {
+    "html-canvas": "bin/html-canvas.mjs"
+  },
   "repository": "github:tt-a1i/html-canvas",
-  "files": ["bin", "lib", "web", "examples", "skills", "README.md", "README.zh-CN.md", "LICENSE"],
-  "engines": { "node": ">=22" },
+  "files": [
+    "bin",
+    "lib",
+    "web",
+    "examples",
+    "skills",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "demo": "node bin/html-canvas.mjs --demo",
-    "start": "node bin/html-canvas.mjs"
+    "start": "node bin/html-canvas.mjs",
+    "test:browser": "node --test test/browser.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
   }
 }
