@@ -1,1 +1,92 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTML 画布</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="stage" id="stage">
+  <div class="world" id="world">
+    <svg class="wires" id="wires" aria-hidden="true"></svg>
+    <div class="heads" id="heads"></div>
+    <div class="frames" id="frames"></div>
+  </div>
+</div>
+
+<header class="strip" id="strip">
+  <span class="strip-icon" aria-hidden="true">
+    <svg viewBox="0 0 20 20" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round">
+      <circle cx="6" cy="4.6" r="1.8"></circle>
+      <circle cx="6" cy="15.4" r="1.8"></circle>
+      <circle cx="14" cy="8.8" r="1.8"></circle>
+      <path d="M6 6.4v7.2M14 10.6c0 2.5-2 3.6-8 3.6"></path>
+    </svg>
+  </span>
+  <span class="strip-name" id="strip-name"></span>
+  <span class="strip-counts" id="strip-counts"></span>
+  <span class="strip-mode" id="strip-mode" hidden></span>
+</header>
+
+<div class="toolbar" id="toolbar" role="toolbar" aria-label="画布控制">
+  <button class="tool" id="zoom-out" type="button" data-tip="缩小" aria-label="缩小">
+    <svg viewBox="0 0 16 16"><path d="M4 8h8"></path></svg>
+  </button>
+  <button class="tool tool-zoom" id="zoom-label" type="button" data-tip="恢复 100%" aria-label="缩放比例">100%</button>
+  <button class="tool" id="zoom-in" type="button" data-tip="放大" aria-label="放大">
+    <svg viewBox="0 0 16 16"><path d="M8 4v8M4 8h8"></path></svg>
+  </button>
+  <span class="tool-sep"></span>
+  <button class="tool" id="tool-fit" type="button" data-tip="适应屏幕（F）" aria-label="适应屏幕">
+    <svg viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"></path></svg>
+  </button>
+  <button class="tool" id="tool-reset" type="button" data-tip="重置布局" aria-label="重置布局">
+    <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6"></path><path d="M11.6 1.9v2.8h2.8"></path></svg>
+  </button>
+  <span class="tool-sep"></span>
+  <button class="tool" id="tool-import" type="button" data-tip="导入 HTML" aria-label="导入 HTML">
+    <svg viewBox="0 0 16 16"><path d="M8 10V3M5.5 5.5 8 3l2.5 2.5M3 10.5v2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-2"></path></svg>
+  </button>
+  <button class="tool" id="tool-export" type="button" data-tip="导出快照" aria-label="导出快照">
+    <svg viewBox="0 0 16 16"><path d="M8 3v7M5.5 7.5 8 10l2.5-2.5M3 10.5v2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-2"></path></svg>
+  </button>
+  <span class="tool-sep"></span>
+  <button class="tool" id="tool-help" type="button" data-tip="操作说明" aria-label="操作说明" aria-expanded="false">
+    <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"></circle><path d="M6.4 6.3a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.2"></path><circle cx="8" cy="11.3" r="0.6" fill="currentColor" stroke="none"></circle></svg>
+  </button>
+</div>
+
+<div class="help" id="help" hidden>
+  <p><b>滚轮</b> 以指针为中心缩放，<b>拖拽空白处</b> 平移</p>
+  <p><b>拖拽卡片</b> 移动位置，位置会自动保存</p>
+  <p><b>双击预览</b> 进入交互，<b>Esc</b> 或点击外部退出</p>
+  <p><b>批注</b> 先点卡片上的“批注”，再点预览里的位置</p>
+  <p><b>拖入文件</b> 导入 HTML，<b>导出</b> 保存快照</p>
+  <p class="help-keys">快捷键：F 适应 · 1 原始大小 · 空格+拖拽 平移 · Delete 删除批注</p>
+</div>
+
+<div class="minimap" id="minimap" aria-label="小地图">
+  <div class="mini-inner" id="mini-inner"></div>
+</div>
+
+<div class="banner" id="banner" hidden>
+  <span id="banner-text"></span>
+  <button type="button" id="banner-action"></button>
+</div>
+
+<div class="empty" id="empty" hidden>
+  <p class="empty-title" id="empty-title"></p>
+  <p class="empty-text" id="empty-text"></p>
+  <button class="btn" id="empty-import" type="button">导入 HTML</button>
+  <button class="btn" id="empty-retry" type="button" hidden>重试</button>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="drop" id="drop" hidden>松开鼠标，导入 HTML 文件</div>
+<input type="file" id="picker" accept=".html,.htm,text/html" multiple hidden>
+
+<script src="app.js"></script>
+</body>
+</html>
