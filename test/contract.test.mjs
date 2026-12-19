@@ -39,3 +39,16 @@ test('standalone data survives markup and replacement characters without escapin
   assert.ok(!output.includes('<script src="app.js"></script>'));
   assert.ok(!output.includes('<link rel="stylesheet" href="style.css">'));
 });
+
+test('descriptions allow comparisons and ignore markup inside unrelated elements', () => {
+  const source = `<!doctype html>
+    <script>const wrapper = "<body><title>hidden</title>"</script>
+    <!-- <title>old</title> -->
+    <title>Buy &#x26; sell</title>
+    <meta content="Price > €5" NAME='canvas-description'>
+    <body><meta name="canvas-width" content="640"></body>`;
+  const frame = parseFrame('a.html', source);
+  assert.equal(frame.description, 'Price > €5');
+  assert.equal(frame.title, 'Buy & sell');
+  assert.equal(frame.width, 1280);
+});
