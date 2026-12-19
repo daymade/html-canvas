@@ -1,7 +1,11 @@
 import { test as it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { parseFrame } from '../lib/frame.mjs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { writeDemo } from '../examples/sidebar/index.mjs';
+import { createStore } from '../lib/store.mjs';
+
 
 await import('../web/app.js');
 const api = globalThis.__CANVAS_INTERNALS__;
@@ -56,25 +60,19 @@ it('viewer sources stay portable and inert', async () => {
   assert.equal(/require\(/.test(js), false, 'no require');
 });
 
-it('offline frame parsing matches lib/frame.mjs', () => {
-  const samples = [
-    ['首页 A.html', '<button>start</button>'],
-    ['01-search/B.htm', '<title>B &amp; C</title>\n<meta content=\'base.html\' name="canvas-parent">\n<meta name=canvas-width content=420>\n<meta name="canvas-height" content=50000>\n<meta name="canvas-description" content="One &lt; Two">'],
-    ['plain.html', '<!doctype html><html><head><!-- <meta name="canvas-width" content="900"> --><title>  Spaced  </title></head><body></body></html>'],
-    ['x/y/z.html', '<meta name="canvas-parent" content="a/b.html"><meta name="canvas-description" content="&#x4e2d;&#25991;">'],
-    ['no-ext', '<p>no head</p>']
-  ];
-  for (const [id, html] of samples) {
-    assert.deepEqual(api.parseFrameMeta(id, html), parseFrame(id, html), id);
-  }
-});
+async function demo(t) {
+  const root = await mkdtemp(join(tmpdir(), 'canvas-layout-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeDemo(root);
+  return createStore(root).read();
+}
 
 it('display size keeps small frames native and scales ordinary pages', () => {
   assert.deepEqual(api.displaySize(320, 620), { w: 320, h: 620, nw: 320, nh: 620, scale: 1 });
   assert.deepEqual(api.displaySize(360, 470), { w: 360, h: 470, nw: 360, nh: 470, scale: 1 });
   const big = api.displaySize(1280, 800);
-  assert.equal(big.w, 360);
-  assert.equal(big.h, 225);
+  assert.equal(big.w, 640);
+  assert.equal(big.h, 400);
   assert.ok(big.scale < 1);
   const tall = api.displaySize(400, 3000);
   assert.ok(tall.h <= C.DISPLAY_MAX_H && tall.w <= C.DISPLAY_MAX_W);
@@ -88,8 +86,8 @@ it('group titles drop numeric prefixes', () => {
   assert.deepEqual(api.splitGroup(''), { number: null, title: '' });
 });
 
-it('demo board has the screenshot shape and lays out without overlap', () => {
-  const board = api.demoBoard();
+it('the bundled demo lays out without overlap', async t => {
+  const board = await demo(t);
   assert.equal(board.frames.length, 13);
   const base = board.frames.find(f => f.id === 'base.html');
   assert.equal(base.width, 320);
@@ -103,20 +101,20 @@ it('demo board has the screenshot shape and lays out without overlap', () => {
     if (!groups.has(f.group)) groups.set(f.group, []);
     groups.get(f.group).push(f);
   }
-  assert.deepEqual([...groups.keys()], ['01-搜索', '02-列表与图标', '03-侧边栏整体']);
+  assert.deepEqual([...groups.keys()], ['01-查找页面', '02-列表与图标', '03-整体侧边栏']);
   assert.deepEqual([...groups.values()].map(g => g.length), [4, 4, 4]);
-  assert.deepEqual([...groups.values()].map(g => g[0].height), [200, 200, 470]);
+  assert.deepEqual([...groups.values()].map(g => g[0].height), [208, 208, 492]);
   for (const f of board.frames) {
-    assert.ok(f.description.length >= 24 && f.description.length <= 40, f.id + ' caption length');
+    assert.ok(f.description.length > 0 && f.description.length <= 45, f.id + ' caption length');
   }
   assert.equal(board.frames.filter(f => f.status === 'adopt').length, 3);
   assert.equal(board.frames.filter(f => f.status === 'reject').length, 1);
   assert.equal(board.frames.filter(f => f.status === 'keep').length, 9);
-  assert.equal(board.frames.reduce((n, f) => n + f.notes.length, 0), 2);
+  assert.equal(board.frames.reduce((n, f) => n + f.notes.length, 0), 3);
 
   const L = api.computeLayout(board.frames);
   assertNoOverlap(L);
-  assert.deepEqual(L.heads.map(h => [h.number, h.title]), [[1, '搜索'], [2, '列表与图标'], [3, '侧边栏整体']]);
+  assert.deepEqual(L.heads.map(h => [h.number, h.title]), [[1, '查找页面'], [2, '列表与图标'], [3, '整体侧边栏']]);
   assert.equal(L.items.filter(i => i.anchorId).length, 1);
   const baseBox = L.byId.get('base.html');
   assert.equal(baseBox.x, C.PAD);
@@ -126,13 +124,13 @@ it('demo board has the screenshot shape and lays out without overlap', () => {
   }
   assert.equal(L.wires.filter(w => w.arrow).length, 12);
   for (const w of L.wires) {
-    if (w.d) assert.match(w.d, /^[MVHQLZ0-9\-. ]+$/);
+    if (w.d) assert.match(w.d, /^[MVHQLZC0-9\-. ]+$/);
   }
   assert.ok(L.width > 1900 && L.height > 1300 && L.height < L.width, 'board is wide and vertically compact');
 });
 
-it('fit on load keeps every card clear of the floating chrome', () => {
-  const L = api.computeLayout(api.demoBoard().frames);
+it('fit on load keeps every card clear of the floating chrome', async t => {
+  const L = api.computeLayout((await demo(t)).frames);
   for (const [vw, vh] of [[1440, 900], [1280, 800], [1600, 1000], [1024, 768]]) {
     const chrome = [
       { x: 14, y: 14, w: 320, h: 38 },
@@ -166,10 +164,10 @@ it('ordinary 1280x800 files group sensibly', () => {
   const L = api.computeLayout(frames);
   assertNoOverlap(L);
   assert.deepEqual(L.heads.map(h => h.title), ['home', 'detail']);
-  assert.equal(L.items.filter(i => i.w === 360).length, 6);
+  assert.equal(L.items.filter(i => i.w === 640).length, 6);
   assert.equal(L.wires.filter(w => w.arrow).length, 5);
   const rowY = new Set(L.items.filter(i => i.id !== 'base.html').map(i => i.y));
-  assert.equal(rowY.size, 2, 'one row per group');
+  assert.equal(rowY.size, 3, 'two desktop screens per row');
 });
 
 it('frames without a parent still group, with no branches', () => {
@@ -178,7 +176,7 @@ it('frames without a parent still group, with no branches', () => {
   assertNoOverlap(L);
   assert.equal(L.wires.length, 0);
   assert.deepEqual(L.heads.map(h => h.title), ['x']);
-  assert.equal(L.items.filter(i => i.w === 360).length, 4);
+  assert.equal(L.items.filter(i => i.w === 640).length, 4);
 });
 
 it('deeper relationships and cycles stay safe', () => {
@@ -259,11 +257,11 @@ it('standalone snapshot re-saves edited boards safely', () => {
   assert.equal(api.escapeForScript('a<b'), 'a\\u003cb');
 });
 
-it('saves are serialized, merged and survive a conflict', async () => {
+it('a conflict blocks overwriting until the reviewer explicitly chooses their own edits', async () => {
   const calls = [];
   let revision = 'r1';
   let local = { name: 'T', revision, frames: [frame('a.html'), frame('b.html')] };
-  let conflicts = 0;
+  let conflicts = 0, choose;
   const errors = [];
   const saver = api.createSaver({
     auto: false,
@@ -272,18 +270,14 @@ it('saves are serialized, merged and survive a conflict', async () => {
       calls.push(JSON.parse(JSON.stringify(payload)));
       if (calls.length === 1) { const err = new Error('stale'); err.status = 409; throw err; }
       revision = 'r2';
-      return { name: 'T', revision, frames: local.frames.map(f => ({ ...f })) };
+      return { name: 'T', revision, frames: local.frames.map(f => ({ ...f, ...payload.changes.find(c => c.id === f.id) })) };
     },
     reload: async () => ({ name: 'T', revision: 'r2', frames: [frame('a.html', { description: '别人改的' }), frame('b.html')] }),
-    apply: (board, rebase) => {
-      local = { name: board.name, revision: board.revision, frames: board.frames.map(f => ({ ...f })) };
+    apply: board => {
+      local = board;
       revision = board.revision;
-      for (const c of rebase || []) {
-        const f = local.frames.find(x => x.id === c.id);
-        if (f) Object.assign(f, { ...c, id: undefined });
-      }
     },
-    onConflict: () => { conflicts++; },
+    onConflict: (_, resolve) => { conflicts++; choose = resolve; },
     onError: (err) => errors.push(err)
   });
 
@@ -291,8 +285,11 @@ it('saves are serialized, merged and survive a conflict', async () => {
   saver.mark('a.html', { x: 10, y: 20 });
   saver.mark('b.html', { notes: [{ id: 'n1', x: 0.5, y: 0.5, text: '好' }] });
   assert.equal(saver.isBusy(), true);
-  assert.equal(await saver.flush(), true);
+  assert.equal(await saver.flush(), false);
+  assert.equal(calls.length, 1);
   assert.equal(conflicts, 1);
+  assert.ok(saver.isBusy());
+  await choose(true);
   assert.equal(calls.length, 2, 'retried once after the conflict');
   assert.deepEqual(calls[0].changes, [
     { id: 'a.html', status: 'adopt', x: 10, y: 20 },

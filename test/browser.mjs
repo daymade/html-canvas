@@ -1,0 +1,210 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+import { startServer } from '../lib/server.mjs';
+import { writeDemo } from '../examples/sidebar/index.mjs';
+import { readPortable } from '../lib/portable.mjs';
+
+async function openBoard(t, demo = false) {
+  const dir = await mkdtemp(join(tmpdir(), 'html-canvas-e2e-'));
+  const root = join(dir, 'prototypes');
+  const errors = [];
+  let server, browser;
+  t.after(async () => {
+    await browser?.close();
+    await server?.close();
+    await rm(dir, { recursive: true, force: true });
+    assert.deepEqual(errors, []);
+  });
+  if (demo) await writeDemo(root);
+  server = await startServer({ root, port: 0 });
+  browser = await chromium.launch({ channel: 'chrome' });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(server.url);
+  const fetchBoard = async () => (await fetch(new URL('/api/board', server.url))).json();
+  return { page, root, dir, fetchBoard };
+}
+
+async function visibleFrames(page, count) {
+  await page.waitForFunction(n => document.querySelectorAll('iframe').length === n, count);
+  const frames = page.locator('iframe');
+  await frames.first().waitFor({ state: 'visible' });
+  await page.evaluate(() => document.fonts.ready);
+  for (const frame of await frames.all()) {
+    assert.equal(await frame.getAttribute('sandbox'), 'allow-scripts');
+  }
+  return frames;
+}
+
+async function exportPage(page, path) {
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: /导出/ }).first().click();
+  await (await downloaded).saveAs(path);
+  return readPortable(await readFile(path, 'utf8'));
+}
+
+test('the example fits on the canvas and the search field really filters rows', async t => {
+  const { page } = await openBoard(t, true);
+  const frames = await visibleFrames(page, 13);
+  for (const frame of await frames.all()) {
+    const { x, y, width, height } = await frame.boundingBox();
+    assert.ok(x >= -1 && y >= -1 && x + width <= 1441 && y + height <= 961);
+  }
+  const sample = frames.first();
+  const box = await sample.boundingBox();
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  const field = sample.contentFrame().locator('input');
+  await field.fill('团队');
+  assert.equal(await sample.contentFrame().locator('.row:visible').count(), 1);
+});
+
+test('a saved file joins an open board, stays isolated, and survives two offline exports', async t => {
+  const { page, root, dir, fetchBoard } = await openBoard(t);
+  const source = `<title>First &amp; $&amp; &lt;img&gt;</title>
+    <script>document.body?.remove(); try { parent.document.title = "unsafe" } catch {}</script>
+    <button onclick="this.textContent='clicked'">Try</button>`;
+  await writeFile(join(root, 'A.html'), source);
+  await visibleFrames(page, 1);
+  assert.notEqual(await page.title(), 'unsafe');
+  const files = page.locator('input[type="file"]');
+  await files.setInputFiles({ name: 'B.html', mimeType: 'text/html', buffer: Buffer.from('<title>Second</title>') });
+  await visibleFrames(page, 2);
+  assert.equal((await fetchBoard()).frames.length, 2);
+  await page.context().setOffline(false);
+  const first = join(dir, 'first.html');
+  const data = await exportPage(page, first);
+  assert.equal(data.frames.find(f => f.id === 'A.html').html, source);
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(first).href);
+  await visibleFrames(page, 2);
+  await files.setInputFiles({ name: 'C.html', mimeType: 'text/html', buffer: Buffer.from('<title>Offline</title>') });
+  await visibleFrames(page, 3);
+  const second = join(dir, 'second.html');
+  const edited = await exportPage(page, second);
+  assert.equal(edited.frames.length, 3);
+  assert.equal(edited.frames.find(f => f.id === 'A.html').html, source);
+  await page.goto(pathToFileURL(second).href);
+  await visibleFrames(page, 3);
+  assert.equal((await fetchBoard()).frames.length, 2, 'offline changes are separate from the live board');
+});
+
+const apiSave = page => page.waitForResponse(res => res.url().endsWith('/api/update') && res.status() === 200);
+
+test('decisions, comments and manual layout survive reload; cancelling a draft never writes an empty note', async t => {
+  const { page, root, fetchBoard } = await openBoard(t);
+  await writeFile(join(root, 'A.html'), '<title>A</title><button>Try</button>');
+  await visibleFrames(page, 1);
+  const frame = page.locator('.frame').first();
+  const saved = apiSave(page);
+  await frame.locator('.chip-adopt').click();
+  await saved;
+  await frame.locator('.chip-note').click();
+  await frame.locator('.frame-view').click();
+  const input = page.locator('#note-input');
+  await input.fill('取消这个草稿');
+  await input.press('Escape');
+  await frame.locator('.chip-note').click();
+  const box = await frame.locator('.frame-view').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.6);
+  const note = '保留蓝色，位置不变';
+  await input.fill(note);
+  const posted = apiSave(page);
+  await page.locator('#note-save').click();
+  await posted;
+  assert.equal(await frame.locator('.note-text').innerText(), note);
+  const header = await frame.locator('.frame-title').boundingBox();
+  const moved = apiSave(page);
+  await page.mouse.move(header.x + 14, header.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(header.x + 115, header.y + 40, { steps: 6 });
+  await page.mouse.up();
+  await moved;
+  const [before] = (await fetchBoard()).frames;
+  assert.equal(before.status, 'adopt');
+  assert.equal(before.notes.length, 1);
+  assert.ok(Math.abs(before.notes[0].x - 0.25) < 0.01);
+  assert.ok(Math.abs(before.notes[0].y - 0.6) < 0.01);
+  assert.ok(before.x > 100);
+  assert.ok((await readFile(join(root,'.html-canvas/feedback.md'), 'utf8')).includes(note));
+  await page.reload();
+  await visibleFrames(page, 1);
+  assert.equal(await frame.locator('.chip-adopt').getAttribute('aria-pressed'), 'true');
+  await frame.locator('.pin').click();
+  await frame.getByRole('button', { name: '编辑' }).click();
+  await input.fill('改成红色');
+  const edited = apiSave(page);
+  await input.press('Enter');
+  await edited;
+  assert.equal((await fetchBoard()).frames[0].notes[0].text, '改成红色');
+  await frame.locator('.note-text').click();
+  const deleted = apiSave(page);
+  await frame.getByRole('button', { name: '删除' }).click();
+  await deleted;
+  const reset = apiSave(page);
+  await page.locator('#tool-reset').click();
+  await reset;
+  const [after] = (await fetchBoard()).frames;
+  assert.deepEqual(after.notes, []);
+  assert.equal(after.x, null);
+  assert.equal(after.y, null);
+});
+
+test('a conflict between two tabs never overwrites the earlier save without a choice', { timeout: 18000 }, async t => {
+  const { page, root, fetchBoard } = await openBoard(t);
+  await writeFile(join(root, 'review.html'), '<title>One</title><p>Choice</p>');
+  await visibleFrames(page, 1);
+  const other = await page.context().newPage();
+  other.setDefaultTimeout(6000);
+  await other.goto(page.url());
+  await visibleFrames(other, 1);
+  const queued = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  await page.route('**/api/update', async route => {
+    queued.resolve();
+    await resume.promise;
+    await route.continue();
+  }, { times: 1 });
+  await page.locator('.chip-reject').click();
+  await queued.promise;
+  const saved = apiSave(other);
+  await other.locator('.chip-adopt').click();
+  await saved;
+  resume.resolve();
+  await page.locator('#conflict').waitFor({ state: 'visible' });
+  assert.equal((await fetchBoard()).frames[0].status, 'adopt');
+  await page.locator('#conflict-remote').click();
+  await page.locator('.chip-adopt[aria-pressed="true"]').waitFor();
+  assert.equal((await fetchBoard()).frames[0].status, 'adopt');
+});
+
+test('Escape exits from inside an isolated prototype and returns to the previous view', async t => {
+  const { page } = await openBoard(t, true);
+  const frames = await visibleFrames(page, 13);
+  const frame = frames.first();
+  const box = await frame.boundingBox();
+  const before = await page.locator('#world').evaluate(el => el.style.transform);
+  await page.mouse.dblclick(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.locator('#viewer').waitFor({ state: 'visible' });
+  assert.ok((await frame.boundingBox()).width > box.width);
+  const field = frame.contentFrame().locator('input');
+  await field.fill('团队');
+  await field.press('Escape');
+  await page.locator('#viewer').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#world').evaluate(el => el.style.transform), before);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => [...document.querySelectorAll('.frame')].every(el => {
+    const r = el.getBoundingClientRect();
+    return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+  }));
+  for (const id of ['#toolbar', '#strip']) {
+    const rect = await page.locator(id).boundingBox();
+    assert.ok(rect.x >= 0 && rect.x + rect.width <= 390);
+  }
+});

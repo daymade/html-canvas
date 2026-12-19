@@ -6,3 +6,8 @@ playwright-report/
 test-results/
 .env*
 dist/
+
+# Local reviews and exports
+/prototypes/
+.html-canvas/
+/review.html

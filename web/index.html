@@ -30,6 +30,11 @@
   <span class="strip-mode" id="strip-mode" hidden></span>
 </header>
 
+<div id="viewer" hidden>
+  <button id="viewer-back" type="button">← 返回画布</button>
+  <span id="viewer-title"></span><span id="viewer-size"></span><kbd>Esc</kbd>
+</div>
+
 <div class="toolbar" id="toolbar" role="toolbar" aria-label="画布控制">
   <button class="tool" id="zoom-out" type="button" data-tip="缩小" aria-label="缩小">
     <svg viewBox="0 0 16 16"><path d="M4 8h8"></path></svg>
@@ -64,7 +69,7 @@
   <p><b>双击预览</b> 进入交互，<b>Esc</b> 或点击外部退出</p>
   <p><b>批注</b> 先点卡片上的“批注”，再点预览里的位置</p>
   <p><b>拖入文件</b> 导入 HTML，<b>导出</b> 保存快照</p>
-  <p class="help-keys">快捷键：F 适应 · 1 原始大小 · 空格+拖拽 平移 · Delete 删除批注</p>
+  <p class="help-keys">F 适应 · 1 画布原始比例 · 空格+拖拽 平移 · Delete 删除批注</p>
 </div>
 
 <div class="minimap" id="minimap" aria-label="小地图">
@@ -82,6 +87,23 @@
   <button class="btn" id="empty-import" type="button">导入 HTML</button>
   <button class="btn" id="empty-retry" type="button" hidden>重试</button>
 </div>
+
+<dialog id="conflict" aria-labelledby="conflict-title">
+  <h2 id="conflict-title">画布有新改动</h2>
+  <p id="conflict-text"></p>
+  <div class="dialog-actions">
+    <button id="conflict-remote" type="button" autofocus>加载最新画布</button>
+    <button id="conflict-local" type="button">保留本次修改</button>
+  </div>
+</dialog>
+
+<form id="note-editor" hidden>
+  <textarea aria-label="批注内容" id="note-input" maxlength="2000" placeholder="写下你的意见…" rows="3"></textarea>
+  <div class="dialog-actions">
+    <button type="button" id="note-cancel">取消</button>
+    <button type="submit" id="note-save">保存批注</button>
+  </div>
+</form>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="drop" id="drop" hidden>松开鼠标，导入 HTML 文件</div>
