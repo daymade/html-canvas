@@ -1553,7 +1553,7 @@
   function onPointerUp(event) {
     pointers.delete(event.pointerId);
     if (pointers.size < 2) pinch = null;
-    if (!drag) return;
+    if (!drag) { resumeRefresh(); return; }
     var current = drag;
     drag = null;
     d.body.classList.remove('is-dragging');
@@ -1568,10 +1568,15 @@
       render();
     } else if (current.moved && current.kind === 'note') {
       var frame = find(current.id);
-      if (frame) commitNotes(frame);
+      if (frame) {
+        var moved = frame.notes.filter(function (x) { return x.id === current.note.id; })[0];
+        if (moved) { moved.x = current.note.x; moved.y = current.note.y; }
+        commitNotes(frame);
+      }
       render();
     }
     if (renderDeferred) { renderDeferred = false; render(); }
+    resumeRefresh();
   }
 
   function onDoubleClick(event) {

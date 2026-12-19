@@ -62,5 +62,5 @@ test('read feedback in a returned HTML snapshot without launching the viewer', a
   const page = await buildPortable(board);
   assert.deepEqual(readPortable(page), board);
   assert.throws(() => readPortable(frame.html), /exported/);
-  assert.throws(() => readPortable(page.replace('"adopt"', '"unknown"')), /Invalid review/);
+  assert.throws(() => readPortable(page.replace('"status":"adopt"', '"status":"unknown"')), /Invalid review/);
 });

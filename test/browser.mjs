@@ -158,6 +158,90 @@ test('decisions, comments and manual layout survive reload; cancelling a draft n
   assert.equal(after.y, null);
 });
 
+test('a note dragged while another save lands keeps its new coordinates', async t => {
+  const { page, root, fetchBoard } = await openBoard(t);
+  await writeFile(join(root, 'A.html'), '<title>A</title><button>Try</button>');
+  await visibleFrames(page, 1);
+  const seed = await fetchBoard();
+  const seeded = await fetch(new URL('/api/update', page.url()), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision: seed.revision, changes: [{ id: 'A.html', notes: [{ id: 'pin-1', x: 0.2, y: 0.2, text: '移动我' }] }] })
+  });
+  assert.equal(seeded.status, 200);
+  await page.reload();
+  await visibleFrames(page, 1);
+  const frame = page.locator('.frame').first();
+  const note = frame.locator('.note');
+  await note.waitFor({ state: 'visible' });
+  const box = await note.boundingBox();
+  const queued = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  await page.route('**/api/update', async route => {
+    queued.resolve();
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
+  const statusSaved = page.waitForResponse(res => res.url().endsWith('/api/update') && res.status() === 200);
+  await frame.locator('.chip-adopt').click();
+  await queued.promise;
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 120, start.y + 70, { steps: 6 });
+  release.resolve();
+  await statusSaved;
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 120)));
+  const movedSave = apiSave(page);
+  await page.mouse.up();
+  await movedSave;
+  const [saved] = (await fetchBoard()).frames;
+  assert.equal(saved.status, 'adopt');
+  assert.ok(saved.notes[0].x > 0.27, 'dragged x was committed: ' + saved.notes[0].x);
+  assert.ok(saved.notes[0].y > 0.27, 'dragged y was committed: ' + saved.notes[0].y);
+});
+
+test('a refresh deferred by a pan runs when the pointer returns', async t => {
+  const { page, root } = await openBoard(t);
+  await writeFile(join(root, 'A.html'), '<title>A</title>');
+  await visibleFrames(page, 1);
+  await page.addInitScript(() => {
+    const Native = window.EventSource;
+    window.EventSource = class extends Native {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', () => { window.__sse = (window.__sse || 0) + 1; });
+      }
+    };
+  });
+  await page.reload();
+  await visibleFrames(page, 1);
+  await page.waitForFunction(() => (window.__sse || 0) > 0);
+  const base = await page.evaluate(() => window.__sse);
+  const point = await page.evaluate(() => {
+    for (let y = 100; y < innerHeight - 80; y += 30) {
+      for (let x = 80; x < innerWidth - 80; x += 30) {
+        if (document.elementFromPoint(x, y) === document.getElementById('stage')) return { x, y };
+      }
+    }
+    return null;
+  });
+  assert.ok(point, 'an empty canvas point exists');
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 16, point.y + 12, { steps: 2 });
+  const before = await (await fetch(new URL('/api/board', page.url()))).json();
+  const response = await fetch(new URL('/api/import', page.url()), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ files: [{ name: 'B.html', html: '<title>B</title>' }] })
+  });
+  assert.equal(response.status, 200);
+  assert.notEqual((await response.json()).revision, before.revision);
+  await page.waitForFunction(n => (window.__sse || 0) > n, base);
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 60)));
+  await page.mouse.up();
+  await visibleFrames(page, 2);
+});
+
 test('a conflict between two tabs never overwrites the earlier save without a choice', { timeout: 18000 }, async t => {
   const { page, root, fetchBoard } = await openBoard(t);
   await writeFile(join(root, 'review.html'), '<title>One</title><p>Choice</p>');

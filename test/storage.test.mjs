@@ -111,3 +111,20 @@ test('independent servers on one folder must not both replace the same review', 
   assert.equal(results.find(r => r.status === 'rejected').reason.status, 409);
   assert.equal((await store.read()).revision, results.find(r => r.status === 'fulfilled').value.revision);
 });
+
+test('a folder-wide save lock blocks writers holding any revision before they replace state', async t => {
+  const { root, store, dir } = await setup(t);
+  const id = 'one.html';
+  const { revision } = await store.import([{ name: id, html: 'A' }]);
+  await mkdir(join(dir, '.saving'), { recursive: true });
+  await assert.rejects(store.update({ revision, changes: [{ id, status: 'adopt' }] }), err => err.status === 409);
+  assert.equal((await store.read()).revision, revision, 'no state was written while the lock is held');
+  await writeFile(join(root, 'two.html'), 'B');
+  const { revision: next } = await store.read();
+  assert.notEqual(next, revision);
+  await assert.rejects(store.update({ revision: next, changes: [{ id, status: 'reject' }] }), err => err.status === 409);
+  assert.equal((await store.read()).frames.find(f => f.id === id).status, 'keep');
+  await rm(join(dir, '.saving'), { recursive: true });
+  await store.update({ revision: next, changes: [{ id, status: 'reject' }] });
+  assert.equal((await store.read()).frames.find(f => f.id === id).status, 'reject');
+});
