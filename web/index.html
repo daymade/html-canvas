@@ -68,6 +68,9 @@
   <button class="tool" id="tool-fit" type="button" data-tip="适应屏幕（F）" aria-label="适应屏幕">
     <svg viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"></path></svg>
   </button>
+  <button class="tool" id="tool-interact" type="button" data-tip="在画布内操作原型" aria-label="在画布内操作原型" aria-pressed="false">
+    <svg viewBox="0 0 16 16"><path d="M7 13H3V3h10v4M8 8l1.5 5.5 1.3-2.7 2.7-1.3L8 8Z"></path></svg>
+  </button>
   <button class="tool" id="tool-reset" type="button" data-tip="重置布局" aria-label="重置布局">
     <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6"></path><path d="M11.6 1.9v2.8h2.8"></path></svg>
   </button>
@@ -89,8 +92,9 @@
 
 <div class="help" id="help" hidden>
   <p><b>滚轮</b> 以指针为中心缩放，<b>拖拽空白处</b> 平移</p>
+  <p><b>在画布内操作原型</b> 开启后直接滚动或点击预览，在空白处缩放，用卡片标题栏拖动卡片</p>
   <p><b>拖拽卡片</b> 移动位置，离线时需导出保存</p>
-  <p><b>双击预览</b> 进入交互，<b>Esc</b> 或点击外部退出</p>
+  <p><b>双击预览</b>（默认模式）或点 <b>逐张看</b> 进入单张评审，<b>Esc</b> 或点击外部退出</p>
   <p><b>批注</b> 先点卡片上的“批注”，再点预览里的位置</p>
   <p><b>拖入文件</b> 导入 HTML，<b>导出</b> 保存快照</p>
   <p><b>复制反馈</b> 把选择和批注粘贴给 AI</p>

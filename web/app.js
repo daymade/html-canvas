@@ -2074,6 +2074,10 @@
       setCamera(zoomAt(state.camera, window.innerWidth / 2, window.innerHeight / 2, 1));
     });
     $('tool-fit').addEventListener('click', fitAll);
+    $('tool-interact').addEventListener('click', function () {
+      var enabled = d.body.classList.toggle('is-inline-interactive');
+      this.setAttribute('aria-pressed', String(enabled));
+    });
     $('tool-reset').addEventListener('click', resetLayout);
     $('tool-notes').addEventListener('click', function () {
       setNotesHidden(!state.notesHidden);

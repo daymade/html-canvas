@@ -157,7 +157,8 @@ button { font-family: inherit; }
   pointer-events: none;
   background: #fff;
 }
-.frame.is-live .frame-view iframe { pointer-events: auto; }
+.frame.is-live .frame-view iframe,
+.is-inline-interactive:not(.is-viewing, .is-panning, .is-placing, .is-editing) .frame-view iframe { pointer-events: auto; }
 .frame.is-reject .frame-view iframe { opacity: 0.55; }
 .frame.is-reject .frame-view::after {
   content: "";
@@ -541,6 +542,10 @@ body.is-panning .stage, body.is-panning .frame { cursor: grab; }
   .toolbar { left: 10px; bottom: 10px; }
   .help { left: 10px; bottom: 52px; }
   .toast { bottom: 54px; }
+}
+@media (max-width: 375px) {
+  .tool { width: 24px; }
+  .tool-sep { margin: 0 1px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

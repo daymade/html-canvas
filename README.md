@@ -58,6 +58,8 @@ You can also run `node /path/to/html-canvas/bin/html-canvas.mjs` directly.
 
 **2. Try the variants.** Scroll to zoom and drag the background to pan. Double-click a frame or use **逐张看** to interact. Choose **采纳** (adopt), **弃用** (reject) or **保留** (keep). Click **批注** and pin a note to the exact spot.
 
+For side-by-side testing, turn on **在画布内操作原型** in the toolbar. Scroll and click inside each preview, zoom over blank canvas, and drag cards by their title bars.
+
 **3. Ask for the next version.** The agent can read `.html-canvas/feedback.md` or run the feedback command. Each note includes a file path and a position relative to the preview. The original HTML stays untouched.
 
 ```sh

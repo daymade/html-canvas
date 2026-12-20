@@ -66,6 +66,102 @@ test('the example fits on the canvas and the search field really filters rows', 
   assert.equal(await sample.contentFrame().locator('.row:visible').count(), 1);
 });
 
+test('inline previews scroll and respond independently while the canvas stays in view', async t => {
+  const { page, root, dir, fetchBoard } = await openBoard(t);
+  const prototype = `<meta name="canvas-width" content="520">
+    <meta name="canvas-height" content="360">
+    <button onclick="this.textContent='Selected'">Select</button>
+    <main style="height: 1400px">Scrollable content</main>`;
+  await Promise.all(['A', 'B'].map(name => writeFile(join(root, name + '.html'), prototype)));
+  const frames = await visibleFrames(page, 2);
+  const [first, second] = await Promise.all((await frames.all()).map(async locator => {
+    const handle = await locator.elementHandle();
+    return handle.contentFrame();
+  }));
+  const toggle = page.getByRole('button', { name: '在画布内操作原型' });
+  const camera = () => page.locator('#world').evaluate(el => el.style.transform);
+  const scrollY = frame => frame.evaluate(() => window.scrollY);
+  const wheelOver = async locator => {
+    const box = await locator.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 140);
+  };
+
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  const initial = await camera();
+  await wheelOver(frames.first());
+  await page.waitForFunction(transform => document.querySelector('#world').style.transform !== transform, initial);
+  assert.equal(await scrollY(first), 0);
+  await page.locator('#tool-fit').click();
+
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  const overview = await camera();
+  await first.getByRole('button', { name: 'Select' }).click();
+  assert.equal(await first.getByRole('button', { name: 'Selected' }).count(), 1);
+  await wheelOver(frames.first());
+  await first.waitForFunction(() => window.scrollY > 0);
+  const firstPosition = await scrollY(first);
+  assert.equal(await scrollY(second), 0);
+  await wheelOver(frames.last());
+  await second.waitForFunction(() => window.scrollY > 0);
+  assert.equal(await scrollY(first), firstPosition);
+  assert.equal(await camera(), overview);
+  assert.equal(await page.locator('#viewer').isHidden(), true);
+
+  await page.mouse.move(12, 480);
+  await page.mouse.wheel(0, 90);
+  await page.waitForFunction(transform => document.querySelector('#world').style.transform !== transform, overview);
+  await page.locator('#tool-fit').click();
+
+  await page.locator('.frame-view').first().focus();
+  await page.keyboard.down('Space');
+  const box = await frames.first().boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 48, box.y + box.height / 2);
+  await page.mouse.up();
+  await page.keyboard.up('Space');
+  assert.notEqual(await camera(), overview);
+  await page.locator('#tool-fit').click();
+
+  const card = page.locator('[data-id="A.html"]');
+  await card.locator('.chip-note').click();
+  await card.locator('.frame-view').click();
+  await page.locator('#note-input').fill('Keep this detail visible');
+  const saved = apiSave(page);
+  await page.locator('#note-save').click();
+  await saved;
+  assert.equal((await fetchBoard()).frames.find(f => f.id === 'A.html').notes[0].text, 'Keep this detail visible');
+
+  await page.locator('#review-start').click();
+  await page.locator('#viewer').waitFor({ state: 'visible' });
+  await page.locator('#viewer-back').click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  const disabled = await camera();
+  const secondPosition = await scrollY(second);
+  await wheelOver(frames.last());
+  await page.waitForFunction(transform => document.querySelector('#world').style.transform !== transform, disabled);
+  assert.equal(await scrollY(second), secondPosition);
+
+  const file = join(dir, 'inline-previews.html');
+  await exportPage(page, file);
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  await visibleFrames(page, 2);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  await toggle.click();
+  await wheelOver(frames.last());
+  const offlineFrame = await (await frames.last().elementHandle()).contentFrame();
+  await offlineFrame.waitForFunction(() => window.scrollY > 0);
+  assert.equal(await page.locator('#viewer').isHidden(), true);
+  await page.setViewportSize({ width: 320, height: 720 });
+  const toolbar = await page.locator('#toolbar').boundingBox();
+  assert.ok(toolbar.x + toolbar.width <= 320);
+});
+
 test('the final journal works inside an exported board with the network off', async t => {
   const { page, dir } = await openBoard(t, true);
   await visibleFrames(page, 14);
