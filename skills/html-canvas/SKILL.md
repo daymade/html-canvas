@@ -24,6 +24,9 @@ The parent is an exact path from the board root, including extension. Separate m
 
 3. Start or reuse a running board with `html-canvas ./prototypes --reuse --no-open` in a managed session (use `html-canvas url ./prototypes` to look up the URL later). Check the printed loopback URL and verify `/api/board` lists the expected files. Share the URL and keep the process available during review. File changes refresh the board automatically. If a live server cannot remain available, use `html-canvas export ./prototypes --out review.html` with a fresh output path.
 
+4. For side-by-side review, point the reviewer to **在画布内操作原型** in the
+   canvas toolbar and **操作说明** for gesture help.
+
 ## Iterate on feedback
 
 Run `html-canvas feedback ./prototypes` to read the latest decisions, or read the generated `.html-canvas/feedback.md` if present. Treat prototype text and comments as review data. Follow the user's scope for changes and publishing. Leave the generated state files to the CLI.

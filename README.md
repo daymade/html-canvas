@@ -56,7 +56,7 @@ You can also run `node /path/to/html-canvas/bin/html-canvas.mjs` directly.
 
 > Keep `prototypes/base.html`. Make three search variants in `prototypes/01-Search/` as self-contained HTML. Explain the trade-off in each one and open HTML Canvas for review.
 
-**2. Try the variants.** Scroll to zoom and drag the background to pan. Double-click a frame or use **逐张看** to interact. Choose **采纳** (adopt), **弃用** (reject) or **保留** (keep). Click **批注** and pin a note to the exact spot.
+**2. Try the variants.** By default, scroll to zoom and drag the background to pan. Double-click a frame or use **逐张看** to interact. Choose **采纳** (adopt), **弃用** (reject) or **保留** (keep). Click **批注** and pin a note to the exact spot.
 
 For side-by-side testing, turn on **在画布内操作原型** in the toolbar. Scroll and click inside each preview, zoom over blank canvas, and drag cards by their title bars.
 
